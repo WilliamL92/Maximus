@@ -9,7 +9,7 @@ VS Code refuses to open files larger than ~50 MB. Maximus removes this limit ent
 - **Instant open** — A 2 GB file opens in ~3 seconds. No waiting, no memory spike.
 - **Full-text search** — Find any needle across the entire file in seconds, with regex, case-sensitivity and whole-word options.
 - **Find & Replace** — Replace all occurrences across the file with live progress.
-- **In-place editing** — Click anywhere to type. Edits are stored in memory and only touch the disk when you save.
+- **Full editing** — Click anywhere to type. Insert and delete lines, paste multi-line text, undo/redo. Edits are stored in memory and only touch the disk when you save.
 - **Smart save** — If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite.
 - **Go to Line** (`Ctrl+G`) — Jump to any line/column instantly, even in a 40-million-line file.
 - **Syntax highlighting** — 35+ languages highlighted on visible lines only — no overhead.
@@ -53,7 +53,6 @@ Any file without a recognized extension is displayed as plain text with no perfo
 
 - Encoding: UTF-8 only (for now)
 - Very long lines (> 64 KB) may be visually truncated
-- Line insertion/deletion is not yet supported (only content modification within existing lines)
 
 ## Install
 
