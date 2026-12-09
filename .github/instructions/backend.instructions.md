@@ -1,70 +1,66 @@
 ---
-applyTo: "src/**/*.ts"
-description: "Backend rules (Node extension + worker_threads)"
+applyTo: "src/{domain,application,adapters,composition,protocol}/**/*.ts,src/extension.ts"
+description: "Extension host rules (Node, worker_threads, the host's hexagon)"
 ---
 
-# Backend extension (TypeScript / Node)
+# Extension host (TypeScript, Node 18+)
 
 ## Context
-Code that runs in VS Code's Extension Host process. Targets Node 18+.
-Any expensive operation must be delegated to `worker_threads` or bounded by
-streamed chunks.
+Code that runs in VS Code's extension host process, bundled by esbuild into
+`out/extension.js` (ADR 0010). Layers: `domain` (pure rules) ←
+`application` (ports, `DocumentSession`, one use case class per action,
+`WebviewRouter`) ← `adapters` (`fs/`, `workers/`, `vscode/`), wired by
+`composition/` and `extension.ts` (`architecture` skill). Any expensive
+operation is delegated to `worker_threads` or bounded by streamed chunks.
 
 ## Rules
-- **No `*Sync`** filesystem calls (`readFileSync`, `statSync`, etc.) on the
-  main thread.
-- **No `await fs.promises.readFile(path)` without an explicit cap** on a
-  potentially huge file. Use `createReadStream` or a `fd.read` loop.
-- To traverse the file: go through `SparseLineIndex.offsets` to get exact
-  boundaries aligned on line starts. Do not re-scan to align.
-- Workers: `new Worker(path.join(__dirname, 'xxxWorker.js'))`. Always
-  capture `error` and `exit`. On abort, `worker.terminate()` immediately.
-- Worker → main messages: use **Transferable** for typed arrays
-  (`postMessage(msg, [buf.buffer])`) for zero-copy. Allocate a fresh
-  buffer for the next batch.
-- Progress: throttle to **per-mille** or **80 ms** on the main side
-  before postMessage to the webview. On the worker side, emitting on
-  every chunk is fine (the main aggregates and throttles).
-- No JS regex on the main thread for large volumes: confine to the
-  worker (cf. `searchWorker.ts:runRegex`).
-- `Buffer.indexOf(needle)` (memmem SIMD) > any byte-by-byte JS loop.
-- HitStore: store, not a `Hit[]`. Read via `hitsInRange / at /
-  firstAtOrAfter / lastAtOrBefore`.
-- Save: try `EditOverlay.tryInPlace()` (pwrite, bytes-equivalent edits)
-  before `surgicalRewrite()`. The latter uses a ping-pong I/O pipeline
-  (next read started before awaiting current write) on two 16 MB
-  reusable buffers. When `save()` returns `shifts !== null`, patch the
-  sparse index in O(N/step) via `patchSparseIndex` rather than rebuild.
+- **No `*Sync`** filesystem call on the main thread.
+- **No read of a whole file**: `fd.read` loops or `createReadStream` with a
+  bounded buffer.
+- To traverse the file, go through `SparseLineIndex` for boundaries aligned
+  on line starts (`domain/index/worker-plan.ts`). Do not re-scan to align.
+- Workers: `new Worker(join(__dirname, "index-worker.js" | "search-worker.js"))`
+  (bundled next to `extension.js`), through `run-workers.ts`, which captures
+  `error` and `exit` and terminates every worker on abort.
+- Worker → host messages carry typed arrays as **transferables**; allocate a
+  fresh buffer for the next batch.
+- Progress: the `domain/progress` gates (per mille or 80 ms) before posting
+  to the webview; workers may report every chunk.
+- No JS regex over large volumes on the main thread: it runs in the search
+  worker (`adapters/workers/RegexScanner.ts`).
+- `Buffer.indexOf(needle)` over any byte-by-byte JS loop.
+- Hits live in `HitStore` (typed arrays, 10 bytes a hit), never a `Hit[]`:
+  read through `hitsInRange` and `at`, navigate with `navigateHits`.
+- Save: `FsOverlayWriter` tries `saveInPlace` (every edited line keeps its
+  byte length) before `rewriteFile` (surgical rewrite, ping-pong 16 MB
+  buffers). When no line was added or removed, shift the index with
+  `patchSparseIndex` instead of rebuilding it.
+- Application code reaches VS Code, the file system and workers only through
+  its ports (`application/ports/`); visible words through the `Translator`
+  port.
 
 ## Anti-patterns
-- ❌ `JSON.stringify(hits)` or `postMessage(hits)` with hits = millions
-  of entries — explodes serialization cost.
-- ❌ `Buffer.concat([a, b])` in a hot loop when a small carry across two
-  buffers would do.
-- ❌ `Promise.all(allWorkers)` without abort propagation → zombie workers.
-- ❌ Blocking on a useless `await` in a loop that could run in parallel.
+- ❌ `postMessage(hits)` with millions of entries: serialization explodes.
+- ❌ `Buffer.concat([a, b])` in a hot loop when a small carry would do.
+- ❌ `Promise.all(workers)` without abort propagation: zombie workers.
+- ❌ A use case importing `vscode` or `node:fs`: it takes a port.
 
 ## Security
-- **Tmp files**: build via `<file>.maximus-tmp-<Date.now()>-<crypto.randomBytes(8).hex>`,
-  open with `'wx'` (`O_EXCL`) so a pre-existing symlink/file fails the
-  open. Always `unlink(tmp)` in a `catch` on every error path. Never
-  use predictable names (`<file>.tmp`, `<file>.tmp-<ts>` alone).
-- **Webview message dispatch**: every `case` in `onMessage` validates
-  `msg` fields at the boundary — `Number.isInteger` for indices,
-  `typeof === 'string'` + length cap for strings. Edits ≤ 8 MiB,
-  query/replacement ≤ 64 KiB. **Validation runs once per message**
-  (cheap, never inside a per-line loop).
-- **Errors → webview**: route every forwarded error through
-  `safeErrorMessage(e)` (first line of `e.message`, ≤ 500 chars). Never
-  postMessage an `err.stack` or full `String(err)`.
-- **CSP nonce**: `crypto.randomBytes(>=16)`. **Never** `Math.random`.
-- **Template interpolation**: any `${x}` in the HTML template is coerced
-  (integers via `Number`/bounded `Math.floor`, strings via `escapeHtml`,
-  JSON via `JSON.stringify`).
+- **Temporary files**: `tempPathFor(file)` gives
+  `<file>.maximus-tmp-<Date.now()>-<crypto hex>`; open with `'wx'` (fails on a
+  planted file or link) and `unlink` it on every error path.
+- **Webview messages**: `WebviewRouter` validates every field once, at the
+  boundary (`parse-request.ts`): integers in range, strings capped (edits
+  8 MiB, query and replacement 64 KiB). Never inside a per-line loop.
+- **Errors to the webview**: through `safeErrorMessage` only (first line, at
+  most 500 characters). Never a stack or `String(error)`.
+- **CSP nonce**: `crypto.randomBytes`, never `Math.random`.
+- **Page template**: every interpolated value is coerced (bounded integers,
+  `escapeHtml`, JSON with `<` escaped).
 
-## Tests / bench
-No test framework installed for now. To validate a hot-path change:
-1. `npm run compile`
-2. Ad-hoc Node script in `/tmp/bench-*.js` requiring
-   `out/parallelSearch.js` etc.
-3. Measure 2-3 cache-hot runs, take the min/median.
+## Tests and bench
+- `npm run check` is the Definition of done (vitest with the 80/20 coverage
+  gate on `domain` and `application`, `testing` skill).
+- A hot-path change is benched against the previous build:
+  `node tools/bench/bench.mjs <out-dir> <copy of a big file> [--replace]`
+  (`performance` skill).

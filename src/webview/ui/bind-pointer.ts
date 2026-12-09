@@ -1,0 +1,44 @@
+import { DragController } from "../application/DragController";
+import { clearNativeSelection } from "./dom";
+import { PointerLocator } from "./PointerLocator";
+
+/** Clicks this close to the right edge land on the scrollbar. */
+const scrollbarWidth = 16;
+/** A drag this close to the top or bottom edge scrolls. */
+const edgePx = 4;
+
+/** A press places the caret, a drag selects, a double-click selects a word.
+ *  No setPointerCapture: in the VS Code webview the capture drops as the
+ *  pointer crosses a sub-pixel boundary, freezing the selection on one
+ *  line; listeners on window follow the pointer anywhere. */
+export function bindPointer(drag: DragController, viewport: HTMLElement, rendered: HTMLElement, locator: PointerLocator): void {
+  viewport.addEventListener("pointerdown", (event) => {
+    if (!drag.accepts(event.button, event.buttons, event.pointerType)) return;
+    if (event.clientX > viewport.getBoundingClientRect().right - scrollbarWidth) return;
+    const pos = locator.position(event);
+    if (!pos) return;
+    drag.press(pos, event.shiftKey, event.pointerId);
+    viewport.focus();
+    clearNativeSelection();
+    event.preventDefault();
+  });
+  window.addEventListener("pointermove", (event) => {
+    if (!drag.follows(event.pointerId)) return;
+    clearNativeSelection();
+    const rect = viewport.getBoundingClientRect();
+    if (event.clientY < rect.top + edgePx) drag.autoScroll(-1);
+    else if (event.clientY > rect.bottom - edgePx) drag.autoScroll(1);
+    else drag.hover(locator.position(event));
+  });
+  const release = (pointerId: number | null): void => {
+    if (drag.release(pointerId)) clearNativeSelection();
+  };
+  window.addEventListener("pointerup", (event) => release(event.pointerId));
+  window.addEventListener("pointercancel", (event) => release(event.pointerId));
+  window.addEventListener("blur", () => release(null));
+  rendered.addEventListener("dblclick", (event) => {
+    if (!drag.selectWord(locator.position(event))) return;
+    clearNativeSelection();
+    event.preventDefault();
+  });
+}

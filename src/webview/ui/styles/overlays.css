@@ -1,0 +1,20 @@
+/* Caret and selection lie over the rows; clicks fall through to them. */
+.caret {
+  position: absolute;
+  width: 2px;
+  background: var(--vscode-editorCursor-foreground, var(--accent));
+  pointer-events: none;
+  z-index: 5;
+  animation: mxs-caret-blink 1s step-end infinite;
+}
+@keyframes mxs-caret-blink {
+  50% { opacity: 0; }
+}
+.sel-line {
+  position: absolute;
+  /* The system selection color, as the native selection looked. */
+  background: Highlight;
+  opacity: 0.4;
+  pointer-events: none;
+  z-index: 1;
+}

@@ -1,6 +1,24 @@
+# Dependencies and build output
 node_modules/
 out/
 *.vsix
 .vscode-test/
+
+# The webview assets are built by `npm run compile` (tools/build-webview.mjs);
+# only the icon is a source file.
+media/*
+!media/icon.png
+
+# Local sample files (several GB) and editor settings
 samples/
 .vscode/
+
+# Tests
+coverage/
+
+# Local
+*.local
+.env
+# Claude Code's per-machine permission rules.
+.claude/settings.local.json
+*.tsbuildinfo

@@ -1,0 +1,42 @@
+# Architecture Decision Records
+
+Why the code is the way it is. One file per decision, numbered, never
+rewritten: when a decision changes, a new ADR supersedes it and both link to
+each other. Numbers 0001 to 0007 are the decisions of the
+prepaChess engineering standard, with the same numbers; 0009 to 0011 are
+this repo's own.
+
+| # | Decision | Status |
+|---|----------|--------|
+| [0001](0001-hexagonal-architecture.md) | Hexagonal architecture (ports and adapters) | Accepted 2026-12-09 |
+| [0002](0002-object-oriented-core-and-patterns.md) | Object-oriented core and named design patterns | Accepted 2026-12-09 |
+| [0003](0003-engineering-gates.md) | Size, naming, comment and dead-code gates | Accepted 2026-12-09 |
+| [0004](0004-testing-80-20.md) | 80/20 testing and the coverage gate | Accepted 2026-12-09 |
+| [0005](0005-security-gates.md) | Blocking security gates in CI | Accepted 2026-12-09 |
+| [0006](0006-latest-versions-policy.md) | Latest stable versions, with justified deviations | Accepted 2026-12-09 |
+| [0007](0007-ai-agent-guardrails.md) | Claude Code hooks as guardrails | Accepted 2026-12-09 |
+| [0009](0009-performance-invariants.md) | Performance invariants for huge files | Accepted 2026-12-09 |
+| [0010](0010-bundled-host-and-workers.md) | Bundled extension host and workers | Accepted 2026-12-09 |
+| [0011](0011-push-to-ship-releases.md) | Push-to-ship releases | Accepted 2026-12-09 |
+
+## Writing one
+
+Add one when a change alters the engineering standard, a layer boundary, the
+host and webview protocol, a performance invariant or a security trust root.
+Copy this skeleton into `NNNN-short-title.md` and add its row above:
+
+```markdown
+# NNNN: Title
+
+- Status: Proposed | Accepted (YYYY-MM-DD) | Superseded by NNNN
+- Scope: this repo
+
+## Context
+What forces the decision: facts, constraints, the problem.
+
+## Decision
+What we do, stated so a reviewer can check code against it.
+
+## Consequences
+What gets easier, what gets harder, what must now be kept true.
+```

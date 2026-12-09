@@ -12,7 +12,9 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Other"],
+  "categories": [
+    "Other"
+  ],
   "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
@@ -21,7 +23,9 @@
         "viewType": "maximus.editor",
         "displayName": "Maximus",
         "selector": [
-          { "filenamePattern": "*" }
+          {
+            "filenamePattern": "*"
+          }
         ],
         "priority": "option"
       }
@@ -64,21 +68,32 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile && npm run prepare-media",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "prepare-media": "node ./scripts/copy-highlight.js",
-    "postinstall": "node ./scripts/copy-highlight.js",
-    "gen-huge": "node ./scripts/gen-huge.js",
-    "gen-multi": "node ./scripts/gen-multi.js"
+    "vscode:prepublish": "npm run compile",
+    "compile": "npm run typecheck && node tools/build-host.mjs && node tools/build-webview.mjs",
+    "watch": "node tools/watch.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/webview/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage --project unit",
+    "check": "npm run typecheck && eslint . --max-warnings 0 && node tools/quality/check.mjs && knip && vitest run --coverage --project unit",
+    "gen-huge": "node tools/gen-huge.mjs",
+    "gen-multi": "node tools/gen-multi.mjs"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@types/vscode": "^1.85.0",
-    "esbuild": "^0.28.0",
-    "typescript": "^5.3.0"
-  },
-  "dependencies": {
-    "highlight.js": "^11.9.0"
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/vscode": "1.85.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "highlight.js": "^11.12.0",
+    "knip": "^6.55.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }

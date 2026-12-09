@@ -1,0 +1,31 @@
+#gotoBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border-bottom: 1px solid var(--vscode-editorWidget-border, #3c3c3c);
+  font-size: 12px;
+}
+#gotoBar.hidden { display: none; }
+#gotoBar input {
+  flex: 1;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, transparent);
+  padding: 2px 6px;
+  font-family: inherit;
+}
+#gotoBar #gotoHint {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  min-width: 80px;
+}
+#gotoBar button {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid transparent;
+  cursor: pointer;
+  padding: 1px 6px;
+}
+#gotoBar button:hover { background: var(--vscode-toolbar-hoverBackground, #333); }

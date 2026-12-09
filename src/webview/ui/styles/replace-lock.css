@@ -1,0 +1,23 @@
+body.replace-locked #viewport { cursor: progress; }
+body.replace-locked .row { cursor: progress; }
+body.replace-locked #replaceLockBanner { display: flex; }
+#replaceLockBanner {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--vscode-editorWarning-background, rgba(255, 200, 0, 0.15));
+  color: var(--vscode-editorWarning-foreground, var(--fg));
+  border-bottom: 1px solid var(--vscode-editorWarning-border, rgba(255, 200, 0, 0.4));
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+#replaceLockBanner .spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: mxs-spin 0.7s linear infinite;
+}

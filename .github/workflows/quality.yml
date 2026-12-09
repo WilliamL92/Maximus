@@ -1,0 +1,66 @@
+name: Quality
+
+# The engineering standard's gates (CLAUDE.md, Definition of done) and the
+# blocking security gates (docs/adr/0005-security-gates.md). Runs on pull
+# requests and feature-branch pushes; release.yml calls it before anything is
+# versioned, packaged or published.
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [master]
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Definition of done
+        run: npm run check
+      # What the Marketplace would get: builds and packs, publishes nothing.
+      - name: Package
+        run: npx vsce package --out maximus.vsix
+
+  security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: npm audit (high and critical)
+        run: npm audit --audit-level=high
+      - name: Secret scan (gitleaks, pinned and checksum-verified)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          mkdir -p "$RUNNER_TEMP/tree" && git archive HEAD | tar -x -C "$RUNNER_TEMP/tree"
+          "$RUNNER_TEMP/gitleaks" dir "$RUNNER_TEMP/tree" --redact --no-banner
+          if [ -n "$BASE_REF" ]; then range="origin/${BASE_REF}..HEAD"
+          elif [ -n "${BEFORE//0/}" ]; then range="${BEFORE}..HEAD"
+          else range="-20"; fi
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --log-opts="$range"

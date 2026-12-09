@@ -1,0 +1,107 @@
+---
+name: webview
+description: Use when touching src/webview/** or its CSS: virtual scroll, the compressed scrollbar, rendering rows, the caret and selection, keyboard and pointer handling, the search, replace and go-to-line bars, syntax highlighting, or the messages the webview sends and receives. Trigger words: "webview", "scroll", "scrollbar", "render", "row", "caret", "selection", "cursor", "drag", "keyboard", "shortcut", "search bar", "replace bar", "go to line", "highlight", "hljs", "anchor", "line cache", "main.ts", "media/main.js".
+---
+
+# The webview: a window of lines over a file of any size
+
+The webview draws only the lines around its viewport; the file, the index
+and the search hits stay on the host (ADR 0009). It is TypeScript with no
+framework, bundled by esbuild into `media/main.js` and `media/main.css`
+(`tools/build-webview.mjs`, ADR 0010); highlight.js is bundled apart into
+`media/highlight.min.js` (`tools/bundle-highlight.mjs`) and loaded by the page
+with the CSP nonce (`security` skill).
+
+## Layers (its own hexagon, `architecture` skill)
+
+```
+src/webview/
+├─ domain/        Pure state and arithmetic: ScrollGeometry (compressed
+│                 scrollbar), Frame (which lines a frame draws, and where),
+│                 ViewAnchors, LineCache, HitWindow, SearchState, Caret,
+│                 caret-moves, edit-plan, goto-input, line-html (CSV/TSV/PSV
+│                 cells), word-bounds, shortcuts, format-numbers, RequestIds
+├─ application/   Editor builds the controllers around one EditorState:
+│                 Scroll, Caret, Drag, Edit, Save, Search, SearchResults,
+│                 Replace, Goto, Keyboard, NavigationKeys; LineLoader and
+│                 HitLoader ask the host; Renderer draws a frame;
+│                 DocumentEvents and host-events route what the host posts;
+│                 LineHighlighter; ports/ (HostPort, Scheduler, Viewport and
+│                 one view port per bar)
+├─ adapters/      VsCodeHost (acquireVsCodeApi), BrowserScheduler (timers,
+│                 requestAnimationFrame), HljsHighlighter (window.hljs)
+├─ ui/            Page (the views, and the page's events wired to the
+│                 editor), ViewportView, RowsView, TextGrid, CaretOverlay,
+│                 StatusBar, ProgressBar, MiniBar, SearchBar, ReplaceBar,
+│                 GotoBar, PointerLocator, bind-keys, bind-pointer, styles/
+└─ main.ts        The composition root: config, adapters, Page, Editor
+```
+
+The page markup is `src/protocol/page-markup.ts`, written by the host in the
+user's language; the views find their elements by id (`ui/dom.ts`). Messages
+are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
+
+## Invariants
+
+- **One render per frame**: changes ask `Renderer` for a frame through the
+  `Scheduler` (`nextFrame`); never DOM work in a synchronous loop.
+- **Virtual scroll**: only `Frame`'s window, the visible lines plus
+  `maximus.bufferLines` above and below, is in the DOM (`RowsView.draw`).
+- **Compressed scrollbar**: past 30 million pixels the spacer is compressed
+  and one pixel of scrollTop spans several lines. Every scrollTop ↔ virtual
+  conversion goes through `ScrollGeometry.virtualTop` and `realTop`; the
+  bottom is detected with `endSnapPx()`, never a constant.
+- **Anchors** (`ViewAnchors`): `anchorLine` centers a line (a jump, a hit),
+  `topAnchorLine` pins the first line (a scrollbar arrow step); a frame takes
+  its first line from them, not from scrollTop. `programmaticScroll` tells
+  our own scroll (keeps the anchor) from the user's (releases it).
+- **Scrollbar arrow step**: a small user scroll (under 60 px, no wheel or key
+  within 80 ms) moves exactly one virtual line through `realTop`.
+- **Line cache** (`LineCache`): a window of about 2000 lines, pruned at each
+  render, the caret's line kept so an edit never waits for its text.
+- **Hits**: the webview never holds them all. `HitLoader` asks
+  `queryHitsRange` for the drawn lines (60 ms debounce); navigation is
+  `queryHitNav` (`next`, `prev`, `first`, `last`, `index`).
+- **Late answers are dropped**: each request takes an id from `RequestIds`;
+  an answer with an older id is ignored.
+- **Search field**: searches after a 250 ms pause in typing, at once on Enter.
+- **Highlighting** is per line (`LineHighlighter`), never the whole file; a
+  language highlight.js lacks falls back to escaped text.
+- **Caret and selection** (`Caret`): a head and an anchor, two positions
+  whatever the selection's size. `CaretOverlay` draws at most one
+  `.sel-line` per visible line and one caret, rebuilt each frame. No
+  contenteditable, no per-character state.
+- **Geometry**: the character width is measured once with an inline-block
+  probe outside the flex row, the line height on a probe row (`TextGrid`).
+  `PointerLocator` reads the row under the pointer (`elementFromPoint`,
+  `data-line`), never `y / lineHeight`, which drifts over thousands of lines.
+- **Drag selection** scrolls exactly one line every 50 ms once the pointer
+  leaves the viewport.
+- **Replace All lock**: a Replace All asked for while the file indexes runs
+  once the index is ready, edits refused and the banner shown
+  (`ReplaceController.flushPending`). A confirmed one does not lock yet
+  (`extension-host` skill, *Known limits*).
+
+## Words
+
+Every visible word comes from `context.text`, the `WebviewText` table of
+`src/protocol/webview-text.ts`, filled with `formatText`; numbers through
+`toLocaleString()`. Never a literal word in `textContent`, `title` or
+`placeholder`.
+
+## Anti-patterns
+
+- ❌ A whole-file array, or every hit, in the webview.
+- ❌ `viewport.scrollTop = virtualPx`: convert with `realTop`.
+- ❌ `setTimeout(render, 0)` loops, or heavy work in a `scroll` listener.
+- ❌ `innerHTML` with text that was not escaped. ESLint blocks every
+  assignment; `ui/line-content.ts` holds the one allowed, highlighter output
+  whose text is escaped.
+- ❌ Measuring `charWidth` on `.content` (flex-stretched).
+
+## Tests
+
+`domain` and `application` are unit-tested with fakes
+(`application/__tests__/`: `fake-ports`, `fake-views`, `FakeScheduler`,
+`editor-harness`) under the 80/20 coverage gate; the `ui` layer is checked
+by hand in VS Code.

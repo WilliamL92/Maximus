@@ -1,0 +1,46 @@
+/** Every word the webview shows; `{0}`, `{1}` mark arguments, filled by
+ *  `formatText`. */
+export const webviewText = {
+  indexing: "Indexing…",
+  indexingPercent: "Indexing… {0}%",
+  done: "Done",
+  opened: "{0} — {1} MB",
+  modified: "● modified",
+  saving: "Saving…",
+  savingPercent: "Saving… {0}%",
+  reindexing: "Reindexing…",
+  saved: "Saved — {0} MB",
+  savedAfterReplace: "Saved after replacement — {0} MB",
+  saveError: "Save error: {0}",
+  replaceError: "Replace error: {0}",
+  error: "Error: {0}",
+  save: "Save",
+  saveShortcut: "Ctrl+S",
+  searchPlaceholder: "Search…",
+  previousShortcut: "Shift+Enter",
+  nextShortcut: "Enter",
+  closeShortcut: "Esc",
+  searchingPercent: "Searching… {0}%",
+  foundSoFar: "{0}+ found…",
+  found: "{0} found",
+  noResults: "No results",
+  hitPosition: "{0} / {1}",
+  waitingForIndexing: "Waiting for indexing…",
+  replacePlaceholder: "Replace with…",
+  replaceAll: "Replace All",
+  confirming: "Confirming…",
+  replacingPercent: "Replacing… {0}%",
+  replacingPercentCount: "Replacing… {0}% ({1})",
+  reindexingPercent: "Reindexing… {0}%",
+  replacements: "{0} replacement(s)",
+  replaceLock:
+    "Replace in progress — editing temporarily disabled to avoid conflicts. " +
+    "Search, navigation and scrolling remain available.",
+  gotoPlaceholder: "Go to line (1 - {0})",
+  gotoInvalid: "invalid",
+  gotoOutOfRange: "out of range",
+  gotoLine: "→ line {0}",
+  gotoLineColumn: "→ line {0}, col {1}",
+};
+
+export type WebviewText = Record<keyof typeof webviewText, string>;

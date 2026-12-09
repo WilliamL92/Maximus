@@ -1,0 +1,22 @@
+import { Caret } from "../domain/Caret";
+import { LineCache } from "../domain/LineCache";
+import { RequestIds } from "../domain/RequestIds";
+import { ScrollGeometry } from "../domain/ScrollGeometry";
+import { SearchState } from "../domain/SearchState";
+import { ViewAnchors } from "../domain/ViewAnchors";
+
+/** What the webview knows of the open file and of its view. */
+export class EditorState {
+  indexReady = false;
+  /** Set during a Replace All: the host rewrites the file, a local edit would be lost. */
+  replaceLocked = false;
+  /** The drawn window [visibleStart, visibleEnd), buffer rows included. */
+  visibleStart = 0;
+  visibleEnd = 0;
+  readonly lines = new LineCache();
+  readonly caret = new Caret();
+  readonly search = new SearchState();
+  readonly geometry = new ScrollGeometry();
+  readonly anchors = new ViewAnchors();
+  readonly ids = new RequestIds();
+}

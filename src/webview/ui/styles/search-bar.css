@@ -1,0 +1,10 @@
+#searchBar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border-bottom: 1px solid var(--vscode-editorWidget-border, #3c3c3c);
+  font-size: 12px;
+}
+#searchBar.hidden { display: none; }

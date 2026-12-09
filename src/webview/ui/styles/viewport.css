@@ -1,0 +1,30 @@
+#viewport {
+  position: relative;
+  flex: 1;
+  overflow-y: scroll;
+  overflow-x: auto;
+  outline: none;
+  /* The editor draws its own caret and selection: a native highlight
+     would compete with them during a drag or a Ctrl+A. */
+  user-select: none;
+  -webkit-user-select: none;
+  caret-color: transparent;
+}
+#viewport ::selection {
+  background: transparent;
+  color: inherit;
+}
+
+#spacer {
+  width: 1px;
+}
+
+#rendered {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* No `right: 0`: a long row widens the block and scrolls horizontally;
+     rows still span the viewport, so the I-beam shows past short lines. */
+  min-width: 100%;
+  will-change: transform;
+}

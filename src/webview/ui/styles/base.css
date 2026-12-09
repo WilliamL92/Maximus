@@ -1,0 +1,36 @@
+:root {
+  --line-height: 18px;
+  --gutter-width: 70px;
+  --bg: var(--vscode-editor-background, #1e1e1e);
+  --fg: var(--vscode-editor-foreground, #d4d4d4);
+  --gutter-fg: var(--vscode-editorLineNumber-foreground, #858585);
+  --gutter-active: var(--vscode-editorLineNumber-activeForeground, #c6c6c6);
+  --accent: var(--vscode-focusBorder, #007acc);
+  --hit-bg: rgba(234, 92, 0, 0.33);
+  --current-hit-bg: rgba(255, 150, 50, 0.6);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--vscode-editor-font-family, Menlo, Consolas, monospace);
+  font-size: var(--vscode-editor-font-size, 13px);
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  /* Ctrl+A and shift-click would otherwise select toolbar text over the
+     editor's own selection; inputs allow it again below. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}

@@ -1,0 +1,8 @@
+mark.hit {
+  background: var(--hit-bg);
+  color: inherit;
+  padding: 0;
+}
+mark.hit.current { background: var(--current-hit-bg); }
+
+#searchCount { font-variant-numeric: tabular-nums; min-width: 80px; }

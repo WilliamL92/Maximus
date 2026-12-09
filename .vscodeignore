@@ -1,24 +1,29 @@
-# Sources non packagées (on n'embarque que out/)
+# The package ships out/ (bundled host and workers), media/ (built webview),
+# README.md and CHANGELOG.md: everything else stays out.
 src/**
 **/*.ts
 **/*.map
-tsconfig.json
+tsconfig*.json
 
-# Outils de dev
+# Development tooling and repository files
 .vscode/**
 .github/**
 .git/**
+.claude/**
 .gitignore
-.eslintrc*
-.prettierrc*
+.gitattributes
+tools/**
+docs/**
+coverage/**
+eslint.config.mjs
+knip.json
+vitest.config.mts
+CLAUDE.md
+AGENTS.md
 
-# Dépendances : aucune dépendance runtime, donc on exclut tout
+# Dependencies: the webview bundles what it needs, nothing runs from node_modules
 node_modules/**
 
-# Données de test (peuvent peser plusieurs Go)
+# Local sample files (can weigh several GB)
 samples/**
-scripts/**
-
-# Documentation interne
-docs/**
 *.log

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/extension.ts!",
+    "src/adapters/workers/*-worker.ts!",
+    "src/webview/main.ts!",
+    "tools/**/*.mjs!",
+    "src/**/*.test.ts"
+  ],
+  "project": [
+    "src/**/*.ts!",
+    "tools/**/*.{js,mjs}!"
+  ]
+}

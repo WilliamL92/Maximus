@@ -1,0 +1,36 @@
+#progressBar {
+  position: relative;
+  height: 22px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border-bottom: 1px solid var(--vscode-editorWidget-border, #3c3c3c);
+  overflow: hidden;
+  flex: 0 0 auto;
+  transition: opacity 0.3s ease;
+}
+#progressBar.hidden { display: none; }
+#progressFill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.15s ease-out;
+}
+#progressLabel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  pointer-events: none;
+  text-shadow: 0 0 2px var(--bg);
+}
+#progressBar.indeterminate #progressFill {
+  width: 30%;
+  animation: mxs-indeterminate 1.2s ease-in-out infinite;
+}
+@keyframes mxs-indeterminate {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
+}

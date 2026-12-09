@@ -1,0 +1,120 @@
+name: Release
+
+# Push-to-ship, no manual gate: every push to master publishes a new version
+# of the extension to the VS Code Marketplace (ADR 0011). Day-to-day work goes
+# on branches; merging into master ships it.
+#
+# `version` reads package.json and, when that version was already released
+# (tag v<ver>), bumps the patch so every push ships a fresh version. It
+# promotes CHANGELOG [Unreleased] into the dated version section and commits
+# both back to master ([skip ci] avoids a loop). `publish` packages that very
+# commit, publishes it with the VSCE_PAT secret (Azure DevOps PAT, scope
+# Marketplace > Manage), then tags it and creates the GitHub Release with the
+# .vsix and every changelog section since the previous release. Set a higher
+# minor or major in package.json yourself for a non-patch jump.
+
+on:
+  push:
+    branches: [master]
+
+# Read-only unless a job says otherwise.
+permissions:
+  contents: read
+
+# A second push waits for the release in flight instead of racing it: two runs
+# would both bump and collide on the version commit's push.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "26"
+
+jobs:
+  # Nothing is versioned or published on a red gate.
+  quality:
+    uses: ./.github/workflows/quality.yml
+
+  version:
+    needs: quality
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      notes: ${{ steps.resolve.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER=$(node -p "require('./package.json').version")
+          PREV=$(gh release list --limit 200 --json tagName -q '.[].tagName' \
+            | grep -E '^v[0-9]' | sed 's/^v//' | sort -V | tail -n1 || true)
+          echo "Previous release: ${PREV:-<none>}"
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            OLD=$VER
+            VER=$(node -e "const v='$OLD'.split('.').map(Number);v[2]++;console.log(v.join('.'))")
+            npm version "$VER" --no-git-tag-version
+            echo "v$OLD already released: bumped to $VER"
+          else
+            echo "Releasing $VER as set"
+          fi
+          node tools/promote-changelog.mjs "$VER"
+          if ! git diff --quiet -- package.json package-lock.json CHANGELOG.md; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json CHANGELOG.md
+            git commit -m "chore: release $VER [skip ci]"
+            git push
+          fi
+          NOTES=$(node tools/extract-changelog.mjs --since "$PREV")
+          {
+            echo "notes<<CHANGELOG_EOF"
+            echo "$NOTES"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: version
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # The version commit: its package.json and CHANGELOG.md go into the package.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Package
+        run: npx vsce package --out "maximus-$VERSION.vsix"
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --packagePath "maximus-$VERSION.vsix"
+      - name: Tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ needs.version.outputs.sha }}
+          NOTES: ${{ needs.version.outputs.notes }}
+        run: |
+          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "maximus-$VERSION.vsix" \
+            --target "$SHA" --title "Release v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

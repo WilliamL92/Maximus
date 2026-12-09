@@ -1,0 +1,22 @@
+# Line-ending normalization: LF in the repository and in every checkout, so
+# Windows and Linux runners package the same bytes and the quality gates
+# count the same lines.
+* text=auto eol=lf
+
+*.ts text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+
+# Windows-only files keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaries.
+*.png binary
+*.vsix binary
