@@ -78,12 +78,12 @@
     "gen-multi": "node ./scripts/gen-multi.js"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "@types/vscode": "^1.85.0",
-    "esbuild": "^0.28.0",
-    "typescript": "^5.3.0"
+    "@types/node": "^20.19.43",
+    "@types/vscode": "~1.85.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
-    "highlight.js": "^11.9.0"
+    "highlight.js": "^11.12.0"
   }
 }
