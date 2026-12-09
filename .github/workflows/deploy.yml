@@ -7,31 +7,47 @@ on:
 permissions:
   contents: write
 
+env:
+  # The packaging tool is pinned: an unpinned `npx` would run whatever is
+  # the latest release that day, with the Marketplace token within reach.
+  # vsce 4.x requires Node >= 22.
+  VSCE_VERSION: '4.1.1'
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Read extension version
         id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unexpected version in package.json: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # The version reaches the shell through the environment, never by
+      # being pasted into the script text.
       - name: Check if tag already exists
         id: tag_check
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if git rev-parse "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v${{ steps.version.outputs.version }} already exists, skipping deploy."
+            echo "Tag v$VERSION already exists, skipping deploy."
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
@@ -42,25 +58,32 @@ jobs:
 
       - name: Package extension
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx --yes @vscode/vsce package --out "maximus-${{ steps.version.outputs.version }}.vsix"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npx --yes "@vscode/vsce@$VSCE_VERSION" package --out "maximus-$VERSION.vsix"
 
       - name: Publish to VS Code Marketplace
         if: steps.tag_check.outputs.exists == 'false'
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx --yes @vscode/vsce publish --packagePath "maximus-${{ steps.version.outputs.version }}.vsix"
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npx --yes "@vscode/vsce@$VSCE_VERSION" publish --packagePath "maximus-$VERSION.vsix"
 
       - name: Create and push git tag
         if: steps.tag_check.outputs.exists == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ steps.version.outputs.version }}" -m "Release v${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin "v$VERSION"
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
+        # Third-party action: pinned to the commit of v3.0.5, not to a tag
+        # that can be moved.
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: Release v${{ steps.version.outputs.version }}

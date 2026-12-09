@@ -11,6 +11,7 @@ tsconfig.json
 .gitignore
 .eslintrc*
 .prettierrc*
+.claude/**
 
 # Dépendances : aucune dépendance runtime, donc on exclut tout
 node_modules/**
@@ -21,4 +22,5 @@ scripts/**
 
 # Documentation interne
 docs/**
+AGENTS.md
 *.log
