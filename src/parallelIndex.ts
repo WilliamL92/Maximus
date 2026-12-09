@@ -1,74 +1,78 @@
-import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { Worker } from 'worker_threads';
 import { SparseLineIndex, IndexProgress } from './lineIndex';
+import { AbortError, AbortFlag, resolveWorkerCount } from './parallelism';
 
 /**
  * Builds the sparse index of a file in parallel. N workers split the
- * bytes into equal shares; each one returns its list of line starts
- * (one entry per `\n` encountered). The main thread consolidates by
- * picking one entry every `step` lines to populate `index.offsets`.
+ * bytes into equal shares; each one counts the `\n` of its share and
+ * returns one anchor (byte offset of a line start) every `step` newlines
+ * *of its own share*. The main thread only has to add, to each share, the
+ * number of newlines found in the shares before it: "k-th newline of share
+ * i" becomes a global line number.
  *
- * Peak memory during the merge: ~8 bytes × N_lines.
- * For 21M lines ≈ 168 MB freed immediately afterwards.
+ * Memory: O(lines / step) end to end — the workers never record every
+ * line start, so a file with billions of lines indexes in a few MB.
+ * Main-thread work: O(lines / step) to concatenate the anchors.
+ *
+ * The index object is only touched at the very end (`install`), so it
+ * stays consistent if the build fails or is aborted.
  */
-const MIN_PARALLEL_BYTES = 16 * 1024 * 1024;
-
 export async function parallelBuildIndex(
   index: SparseLineIndex,
   opts: { workers?: number },
-  onProgress?: (p: IndexProgress) => void
+  onProgress?: (p: IndexProgress) => void,
+  abort?: AbortFlag
 ): Promise<void> {
   const filePath = index.filePath;
   const stat = await fs.promises.stat(filePath);
-  index.totalBytes = stat.size;
-  if (stat.size === 0) {
-    index.totalLines = 0;
+  const size = stat.size;
+  if (abort?.aborted) throw new AbortError();
+  if (size === 0) {
+    index.install([0], [0], 0, 0, false);
     if (onProgress) onProgress({ bytesRead: 0, totalBytes: 0, linesIndexed: 0 });
     return;
   }
 
-  const cores = Math.max(1, (os as any).availableParallelism?.() ?? os.cpus().length);
-  let nWorkers: number;
-  if (!opts.workers || opts.workers <= 0) nWorkers = cores;
-  else nWorkers = Math.min(opts.workers, cores);
-  if (stat.size < MIN_PARALLEL_BYTES) nWorkers = 1;
-  nWorkers = Math.max(1, Math.min(nWorkers, Math.floor(stat.size / (4 * 1024 * 1024))));
-  if (nWorkers === 0) nWorkers = 1;
+  const nWorkers = resolveWorkerCount(opts.workers, size);
+  const step = index.step;
 
   // Strict byte-based splitting (no need to align on \n: a `\n` is a
   // single byte, so local counting is exact).
   const ranges: Array<{ startByte: number; endByte: number }> = [];
-  const targetSize = Math.ceil(stat.size / nWorkers);
+  const targetSize = Math.ceil(size / nWorkers);
   for (let i = 0; i < nWorkers; i++) {
     const startByte = i * targetSize;
-    const endByte = i === nWorkers - 1 ? stat.size : Math.min(stat.size, (i + 1) * targetSize);
+    const endByte = i === nWorkers - 1 ? size : Math.min(size, (i + 1) * targetSize);
     if (endByte > startByte) ranges.push({ startByte, endByte });
   }
 
-  // Coarse estimate of lines per worker so the worker can pre-allocate
-  // (we assume 80 bytes per line on average; the worker grows the buffer
-  // dynamically if needed).
-  const estLinesTotal = Math.max(1024, Math.ceil(stat.size / 80));
-  const estLinesPerWorker = Math.ceil(estLinesTotal / ranges.length);
+  // Only used to extrapolate `linesIndexed` while the scan is running.
+  const estLinesTotal = Math.max(1024, Math.ceil(size / 80));
 
   const workerPath = path.join(__dirname, 'indexWorker.js');
   const workers: Worker[] = [];
   const counts = new Array<number>(ranges.length).fill(0);
-  const lineStartsArr = new Array<Float64Array | null>(ranges.length).fill(null);
+  const anchorsArr = new Array<Float64Array | null>(ranges.length).fill(null);
   let lastByte = 0;
   const perWorkerProgress = new Array<number>(ranges.length).fill(0);
   let lastReport = 0;
 
+  const terminateAll = () => {
+    for (const w of workers) w.terminate().catch(() => undefined);
+  };
+  const unsubscribe = abort ? abort.onAbort(terminateAll) : undefined;
+
   const promises = ranges.map((range, i) => new Promise<void>((resolve, reject) => {
+    let settled = false;
     const w = new Worker(workerPath, {
       workerData: {
         filePath,
         startByte: range.startByte,
         endByte: range.endByte,
         workerId: i,
-        estLines: estLinesPerWorker,
+        step,
       },
     });
     workers.push(w);
@@ -78,72 +82,80 @@ export async function parallelBuildIndex(
         perWorkerProgress[i] = Math.max(0, Math.min(segLen, msg.bytesProcessed));
         if (onProgress && Date.now() - lastReport > 80) {
           lastReport = Date.now();
-          const sum = perWorkerProgress.reduce((a, b) => a + b, 0);
+          let sum = 0;
+          for (let k = 0; k < perWorkerProgress.length; k++) sum += perWorkerProgress[k];
           // linesIndexed unknown during the race → we extrapolate from
           // the fraction of bytes processed * estimated total lines.
-          const frac = sum / stat.size;
           onProgress({
-            bytesRead: Math.min(stat.size, sum),
-            totalBytes: stat.size,
-            linesIndexed: Math.floor(frac * estLinesTotal),
+            bytesRead: Math.min(size, sum),
+            totalBytes: size,
+            linesIndexed: Math.floor((sum / size) * estLinesTotal),
           });
         }
       } else if (msg.type === 'done') {
         counts[i] = msg.count;
-        lineStartsArr[i] = msg.lineStarts as Float64Array;
+        anchorsArr[i] = msg.anchors as Float64Array;
         if (i === ranges.length - 1) lastByte = msg.lastByte;
         perWorkerProgress[i] = range.endByte - range.startByte;
+        settled = true;
         resolve();
       } else if (msg.type === 'error') {
+        settled = true;
         reject(new Error(`IndexWorker #${i}: ${msg.message}`));
       }
     });
-    w.on('error', reject);
-    w.on('exit', (code) => { if (code !== 0 && code !== 1) resolve(); });
+    w.on('error', (e) => { settled = true; reject(e); });
+    // A worker that exits without having reported (terminated on abort,
+    // crashed, killed) must never leave this promise pending.
+    w.on('exit', (code) => {
+      if (settled) return;
+      settled = true;
+      reject(abort?.aborted ? new AbortError() : new Error(`IndexWorker #${i} exited unexpectedly (code ${code})`));
+    });
   }));
 
   try {
     await Promise.all(promises);
+  } catch (e) {
+    terminateAll();
+    throw abort?.aborted ? new AbortError() : e;
   } finally {
+    if (unsubscribe) unsubscribe();
+    // Wait for the threads to be really gone: their file descriptors are
+    // released at that point (matters on Windows, where an open handle
+    // blocks a later rename of the file).
     await Promise.all(workers.map((w) => w.terminate().catch(() => undefined)));
   }
+  if (abort?.aborted) throw new AbortError();
 
-  // ---- Merge: build index.offsets by selecting one entry every
-  //              `step` global lines.
-  // index.offsets[0] = 0 is already initialized. Globally, the k-th `\n`
-  // (0-indexed) marks the end of line k and the start of line k+1.
-  // So global lineStarts[k] = byte offset of the start of line (k+1).
-  // We want offsets[a] = byte offset of the start of line (a*step), for a >= 1.
-  // So we look up the global entry at index (a*step - 1).
-  const step = index.step;
-  index.offsets.length = 1;
-  index.offsets[0] = 0;
-
-  let totalLines = 0;
-  // Cumulative global offset to find (a*step - 1) without materializing
-  // the whole global array.
-  let globalIdx = 0; // index in the conceptual concatenated global array
-  let nextTarget = step - 1; // next global index to capture
+  // ---- Merge. After `k` newlines of the whole file we are at the start
+  // of line `k`; a worker anchor is "the offset just after the (j*step)-th
+  // newline of my share", so its line number is base + j*step where base
+  // is the number of newlines in the shares before it.
+  let totalAnchors = 1;
+  for (const a of anchorsArr) totalAnchors += a ? a.length : 0;
+  const anchorLines: number[] = new Array(totalAnchors);
+  const anchorOffsets: number[] = new Array(totalAnchors);
+  anchorLines[0] = 0;
+  anchorOffsets[0] = 0;
+  let out = 1;
+  let base = 0;
   for (let i = 0; i < ranges.length; i++) {
-    const arr = lineStartsArr[i]!;
-    const len = counts[i];
-    while (nextTarget < globalIdx + len) {
-      const local = nextTarget - globalIdx;
-      index.offsets.push(arr[local]);
-      nextTarget += step;
+    const arr = anchorsArr[i]!;
+    for (let j = 0; j < arr.length; j++) {
+      const off = arr[j];
+      // A newline that is the very last byte of the file starts no line.
+      if (off >= size) break;
+      anchorLines[out] = base + (j + 1) * step;
+      anchorOffsets[out] = off;
+      out++;
     }
-    globalIdx += len;
-    totalLines += len;
-    // Free immediately (the transferred buffers are no longer used).
-    lineStartsArr[i] = null;
+    base += counts[i];
+    anchorsArr[i] = null;
   }
+  anchorLines.length = out;
+  anchorOffsets.length = out;
 
-  // Trailing line without final `\n`?
-  if (lastByte !== 0x0a) {
-    totalLines += 1;
-    index.hasTrailingLine = true;
-  }
-  index.totalLines = totalLines;
-  index.eofOffset = stat.size;
-  if (onProgress) onProgress({ bytesRead: stat.size, totalBytes: stat.size, linesIndexed: totalLines });
+  index.install(anchorLines, anchorOffsets, base, size, lastByte === 0x0a);
+  if (onProgress) onProgress({ bytesRead: size, totalBytes: size, linesIndexed: index.totalLines });
 }

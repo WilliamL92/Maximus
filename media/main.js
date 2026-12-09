@@ -42,6 +42,28 @@
     pending: new Map(),     // requestId -> {start,end}
     inFlight: new Set(),    // line numbers currently requested (dedupe across renders)
     nextReqId: 1,
+    /** Bumped whenever line numbers may have changed (a local edit that
+     *  adds/removes lines, or a notification from the extension). The
+     *  answer to a request issued before the bump describes another
+     *  numbering: it is dropped and the lines are asked again. */
+    viewEpoch: 0,
+    /** line -> first request id allowed to overwrite it. Set when a line
+     *  is edited locally or invalidated, so that an older answer still on
+     *  its way back cannot put its previous content back. */
+    lineGuard: new Map(),
+    /** requestId of an editRange that could not be applied locally (the
+     *  lines at its ends were not loaded): until its answer arrives the
+     *  view is not up to date and editing waits. 0 = none. */
+    rangeReplyWanted: 0,
+    /** Number of edits sent to the extension. Its messages say how many
+     *  it had handled when it wrote them (`seen`): when fewer, edits of
+     *  ours were still on their way and our view is ahead of the message. */
+    editsSent: 0,
+    /** Revision of the document this view was built from. Sent with every
+     *  edit: the extension only applies an edit that carries its current
+     *  revision, i.e. one that was not computed from lines it has changed
+     *  in the meantime (undo, revert, Replace All…). */
+    rev: 0,
     visibleStart: 0,
     visibleEnd: 0,
     dirty: false,
@@ -51,6 +73,8 @@
     // hits via a `queryHitsRange` request per scroll window, and the
     // current hits via `queryHitNav`. Webview RAM: O(visible).
     totalHits: 0,
+    /** true when the extension stopped collecting hits (too many). */
+    hitsTruncated: false,
     searchActive: false,         // search in progress (streaming counter)
     currentHit: null,            // current {line, column, length, index}
     currentHitIndex: -1,         // -1 = none selected
@@ -198,7 +222,7 @@
   function setSearchProgress(pct) {
     setMiniProgress(searchProgressBar, searchProgressFill, searchProgressLabel, pct, 'Searching…');
   }
-  function setReplaceProgress(pct, replacements, stage) {
+  function setReplaceProgress(pct, replacements) {
     if (pct == null) {
       setMiniProgress(replaceProgressBar, replaceProgressFill, replaceProgressLabel, null, '');
       return;
@@ -206,11 +230,8 @@
     const clamped = Math.max(0, Math.min(100, pct));
     replaceProgressBar.classList.remove('hidden');
     replaceProgressFill.style.width = clamped + '%';
-    const prefix = stage === 'reindex' ? 'Reindexing' : 'Replacing';
-    const suffix = (stage !== 'reindex' && replacements != null)
-      ? ` (${replacements.toLocaleString()})`
-      : '';
-    replaceProgressLabel.textContent = `${prefix}… ${clamped.toFixed(1)}%${suffix}`;
+    const suffix = replacements != null ? ` (${replacements.toLocaleString()})` : '';
+    replaceProgressLabel.textContent = `Replacing… ${clamped.toFixed(1)}%${suffix}`;
   }
 
   // ---- Layout ------------------------------------------------------------
@@ -252,19 +273,57 @@
     state.charWidth = w > 0 ? w : 8;
   }
 
-  /** Returns the gutter+padding offset (left of the very first column). */
+  /** The stylesheet reserves room for 8-digit line numbers. Files with
+   *  hundreds of millions of lines need more, or the numbers are clipped. */
+  const DEFAULT_GUTTER_PX = 70;
+
+  /** Returns the gutter+padding offset (left of the very first column).
+   *  Read from the stylesheet once: this runs on every render and on every
+   *  pointer event, and `getComputedStyle` forces a style recalculation. */
+  let contentLeft = -1;
   function contentLeftOffset() {
-    const css = getComputedStyle(document.documentElement);
-    const gutter = parseFloat(css.getPropertyValue('--gutter-width')) || 70;
-    // .gutter is content-box: real width = 70 + padding-right(12).
-    // .content adds its own padding-left: 12. So text starts at 70+12+12.
-    return gutter + 12 + 12;
+    if (contentLeft < 0) {
+      const css = getComputedStyle(document.documentElement);
+      const gutter = parseFloat(css.getPropertyValue('--gutter-width')) || DEFAULT_GUTTER_PX;
+      // .gutter is content-box: real width = 70 + padding-right(12).
+      // .content adds its own padding-left: 12. So text starts at 70+12+12.
+      contentLeft = gutter + 12 + 12;
+    }
+    return contentLeft;
+  }
+
+  function updateGutterWidth() {
+    const digits = String(Math.max(1, state.totalLines)).length;
+    const needed = Math.ceil(digits * (state.charWidth || 8)) + 4;
+    const root = document.documentElement;
+    if (needed > DEFAULT_GUTTER_PX) root.style.setProperty('--gutter-width', needed + 'px');
+    else root.style.removeProperty('--gutter-width');
+    contentLeft = -1;
   }
 
   // ---- Rendering ---------------------------------------------------------
   function escapeHtml(s) {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+
+  // Highlighted HTML of the lines recently drawn: line -> { text, html }.
+  // render() rebuilds every visible row on each scroll event, caret move
+  // and keystroke; without this each of them runs the highlighter again on
+  // lines that did not change. An entry is only used when the text still
+  // matches, so stale entries are harmless.
+  const hlCache = new Map();
+  let hlCacheChars = 0;
+  const HL_CACHE_MAX_CHARS = 8 * 1024 * 1024;
+  function highlightCached(lineNo, text) {
+    const hit = hlCache.get(lineNo);
+    if (hit !== undefined && hit.text === text) return hit.html;
+    const html = highlight(text);
+    if (hlCacheChars > HL_CACHE_MAX_CHARS) { hlCache.clear(); hlCacheChars = 0; }
+    hlCache.set(lineNo, { text, html });
+    hlCacheChars += html.length;
+    return html;
+  }
+  function clearHighlightCache() { hlCache.clear(); hlCacheChars = 0; }
 
   function highlight(line) {
     if (state.language === 'csv') return colorizeDelimited(line, ',');
@@ -549,7 +608,7 @@
       if (text === undefined) {
         content.textContent = '…';
       } else {
-        let html = highlight(text);
+        let html = highlightCached(i, text);
         // If the line has hits, replace with a highlighted version
         // (without hljs, but safe).
         if (state.hitsByLine.has(i)) {
@@ -618,10 +677,15 @@
 
   function pruneCache(start, end) {
     const KEEP = 2000;
-    if (state.cache.size <= KEEP) return;
     // keep only [start - KEEP/2, end + KEEP/2]
     const lo = Math.max(0, start - KEEP / 2);
     const hi = end + KEEP / 2;
+    if (hlCache.size > KEEP) {
+      for (const k of hlCache.keys()) {
+        if (k < lo || k > hi) hlCache.delete(k);
+      }
+    }
+    if (state.cache.size <= KEEP) return;
     // Always keep the caret line so insertAtCaret/deleteAtCaret never
     // hits a missing-cache fallback after the user scrolled away.
     const caretLine = state.caret ? state.caret.line : -1;
@@ -644,9 +708,71 @@
 
   function requestRange(start, end) {
     const requestId = state.nextReqId++;
-    state.pending.set(requestId, { start, end });
+    state.pending.set(requestId, { start, end, epoch: state.viewEpoch });
     for (let i = start; i < end; i++) state.inFlight.add(i);
     vscode.postMessage({ type: 'requestLines', start, end, requestId });
+  }
+
+  /** Line numbers changed: answers still on their way back are obsolete. */
+  function renumbered() {
+    state.viewEpoch++;
+    state.inFlight.clear();
+    state.lineGuard.clear();
+  }
+
+  /** Forgets every loaded line (content or numbering changed wholesale). */
+  function dropLines() {
+    renumbered();
+    state.cache.clear();
+    clearHighlightCache();
+  }
+
+  /** `line` was just changed here: older answers must not overwrite it. */
+  function touchLine(line) {
+    state.lineGuard.set(line, state.nextReqId);
+  }
+
+  function adoptRev(msg) {
+    if (Number.isInteger(msg.rev)) state.rev = msg.rev;
+  }
+
+  /** true when the extension had handled every edit we sent when it wrote
+   *  `msg`: only then do its line count and caret describe our view. */
+  function sawAllEdits(msg) {
+    return Number.isInteger(msg.seen) && msg.seen === state.editsSent;
+  }
+
+  function takeTotalLines(n) {
+    if (!Number.isInteger(n) || n < 0 || n === state.totalLines) return;
+    state.totalLines = n;
+    updateGutterWidth();
+    recomputeVirtualGeometry();
+  }
+
+  /** After a save the file holds exactly what is displayed: nothing has to
+   *  be redrawn. As a safety net against any drift, the lines far from the
+   *  view are forgotten and the displayed ones are read again in the
+   *  background (the answer never overwrites a line edited meanwhile). */
+  function refreshAfterSave() {
+    const lo = state.visibleStart;
+    const hi = Math.min(state.totalLines, state.visibleEnd);
+    for (const k of state.cache.keys()) {
+      if (k < lo || k >= hi) state.cache.delete(k);
+    }
+    if (hi > lo) requestRange(lo, hi);
+  }
+
+  /** Keeps caret and selection inside the file after it got shorter. */
+  function clampCaretToFile() {
+    if (state.totalLines === 0) {
+      state.caret = null;
+      state.selAnchor = null;
+      return;
+    }
+    if (state.caret && state.caret.line >= state.totalLines) {
+      state.caret = { line: state.totalLines - 1, col: 0 };
+    }
+    if (state.selAnchor && state.selAnchor.line >= state.totalLines) state.selAnchor = null;
   }
 
   // ---- Edition -----------------------------------------------------------
@@ -665,12 +791,20 @@
    *  the change before the round-trip lands. */
   function postEditRange(fromLine, fromCol, toLine, toCol, replacement) {
     if (!state.indexReady || state.replaceLocked) return false;
+    // A previous range edit is still waiting for the extension's answer:
+    // the lines shown here are not the current ones, so an edit computed
+    // from them would be wrong. Swallow the keystroke.
+    if (state.rangeReplyWanted) return true;
+    const requestId = state.nextReqId++;
     // Optimistic local apply: rebuild the affected lines so the user sees
     // the change immediately. The extension is the source of truth — its
     // response refreshes the cache and the caret with authoritative data.
     const fromText = state.cache.get(fromLine);
     const toText = (fromLine === toLine) ? fromText : state.cache.get(toLine);
-    if (fromText !== undefined && toText !== undefined) {
+    const optimistic = fromText !== undefined && toText !== undefined;
+    if (optimistic) {
+      // Requests already on their way back were numbered before this edit.
+      renumbered();
       const before = fromText.slice(0, Math.min(fromCol, fromText.length));
       const after = toText.slice(Math.min(toCol, toText.length));
       const newLines = (before + replacement + after).split('\n');
@@ -708,12 +842,22 @@
       const lastIdx = newLines.length - 1;
       const caretCol = newLines[lastIdx].length - after.length;
       setCaret({ line: fromLine + lastIdx, col: caretCol }, false, false, false);
+    } else {
+      // The lines at the ends of the range are not loaded, so the result
+      // cannot be shown yet: the answer (`editRangeApplied`) will reload
+      // the view and place the caret.
+      state.rangeReplyWanted = requestId;
     }
     setDirty(true);
+    state.editsSent++;
     vscode.postMessage({
       type: 'editRange',
       fromLine, fromCol, toLine, toCol, replacement,
-      requestId: state.nextReqId++,
+      requestId,
+      rev: state.rev,
+      // What the edit was computed from: the extension checks it.
+      expectFrom: optimistic ? fromText : undefined,
+      expectTo: optimistic && toLine !== fromLine ? toText : undefined,
     });
     return true;
   }
@@ -735,6 +879,7 @@
    *  count grows. Replaces the active selection first. */
   function insertAtCaret(text) {
     if (!state.indexReady || state.replaceLocked || !state.caret) return false;
+    if (state.rangeReplyWanted) return true; // view not up to date yet
     const sel = normalizedSelection();
     if (sel || text.indexOf('\n') !== -1) {
       // Multi-line path: route through editRange for line-count-aware handling.
@@ -747,15 +892,20 @@
       return postEditRange(from.line, from.col, to.line, to.col, text);
     }
     // Single-line single-char fast path: legacy `edit` message.
-    const { line, col } = state.caret;
+    const line = state.caret.line;
     const cur = state.cache.get(line);
     if (cur === undefined) {
       requestRange(line, line + 1);
       return false;
     }
+    // The caret may have been put "at the end" of this line before its
+    // text was known.
+    const col = Math.min(state.caret.col, cur.length);
     const newText = cur.slice(0, col) + text + cur.slice(col);
     state.cache.set(line, newText);
-    vscode.postMessage({ type: 'edit', line, content: newText });
+    touchLine(line);
+    state.editsSent++;
+    vscode.postMessage({ type: 'edit', line, content: newText, prev: cur, rev: state.rev });
     setDirty(true);
     setCaret({ line, col: col + text.length }, false, false, false);
     return true;
@@ -835,6 +985,7 @@
   /** Resets the local search state (not the bar). */
   function resetSearchState() {
     state.totalHits = 0;
+    state.hitsTruncated = false;
     state.currentHit = null;
     state.currentHitIndex = -1;
     state.hitsByLine.clear();
@@ -860,19 +1011,16 @@
       replaceProgress.textContent = 'Waiting for indexing…';
       return;
     }
-    // window.confirm() is disabled in VS Code webviews (sandbox).
-    // We delegate the confirmation to the extension via showWarningMessage.
+    askReplace(payload);
+  }
+
+  /** Asks the extension to run a Replace All. It always shows its native
+   *  confirmation first (window.confirm() is disabled in webviews); editing
+   *  gets locked when the first `replaceProgress` arrives. */
+  function askReplace(payload) {
     replaceAllBtn.disabled = true;
     replaceProgress.textContent = 'Confirming…';
     vscode.postMessage({ type: 'confirmReplaceAll', ...payload });
-  }
-
-  function sendReplace(payload) {
-    replaceAllBtn.disabled = true;
-    replaceProgress.textContent = '';
-    setReplaceProgress(0, 0);
-    setReplaceLock(true);
-    vscode.postMessage({ type: 'replaceAll', ...payload });
   }
 
   /**
@@ -1099,6 +1247,7 @@
   function deleteAtCaret(direction) {
     if (state.replaceLocked || !state.indexReady) return false;
     if (!state.caret) return false;
+    if (state.rangeReplyWanted) return true; // view not up to date yet
 
     const sel = normalizedSelection();
     if (sel) {
@@ -1107,12 +1256,15 @@
       return postEditRange(sel.fromLine, sel.fromCol, sel.toLine, sel.toCol, '');
     }
 
-    const { line, col } = state.caret;
+    const line = state.caret.line;
     const text = state.cache.get(line);
     if (text === undefined) {
       requestRange(line, line + 1);
       return true; // consume — try again once the line lands
     }
+    // The caret may have been put "at the end" of this line before its
+    // text was known.
+    const col = Math.min(state.caret.col, text.length);
 
     if (direction === 'back') {
       if (col === 0) {
@@ -1128,7 +1280,9 @@
       // Single-char back delete on the caret line.
       const newText = text.slice(0, col - 1) + text.slice(col);
       state.cache.set(line, newText);
-      vscode.postMessage({ type: 'edit', line, content: newText });
+      touchLine(line);
+      state.editsSent++;
+      vscode.postMessage({ type: 'edit', line, content: newText, prev: text, rev: state.rev });
       setDirty(true);
       setCaret({ line, col: col - 1 }, false, false, false);
     } else {
@@ -1144,7 +1298,9 @@
       }
       const newText = text.slice(0, col) + text.slice(col + 1);
       state.cache.set(line, newText);
-      vscode.postMessage({ type: 'edit', line, content: newText });
+      touchLine(line);
+      state.editsSent++;
+      vscode.postMessage({ type: 'edit', line, content: newText, prev: text, rev: state.rev });
       setDirty(true);
       scheduleRender();
     }
@@ -1389,7 +1545,7 @@
     state.lastWheelAt = performance.now();
     state.topAnchorLine = -1;
   }, { passive: true });
-  window.addEventListener('resize', () => { recomputeVirtualGeometry(); render(); });
+  window.addEventListener('resize', () => { contentLeft = -1; recomputeVirtualGeometry(); render(); });
 
   // ---- Mouse / pointer: click places caret, drag selects, dbl-click edits
   // We deliberately do NOT use `setPointerCapture`: in the VS Code webview
@@ -1630,9 +1786,12 @@
   });
   document.getElementById('closeGoto').addEventListener('click', closeGoto);
 
+  const TOO_MANY_HITS = 'Too many results: only the first ones are listed.';
+
   // ---- Messages from extension ------------------------------------------
   window.addEventListener('message', (event) => {
     const msg = event.data;
+    if (!msg || typeof msg.type !== 'string') return;
     switch (msg.type) {
       case 'indexing':
         showProgress();
@@ -1649,8 +1808,13 @@
         state.totalLines = msg.totalLines;
         state.language = msg.language;
         state.hljsLang = undefined; // reset cached resolver
+        state.rev = Number.isInteger(msg.rev) ? msg.rev : 0;
+        state.editsSent = Number.isInteger(msg.seen) ? msg.seen : 0;
+        state.rangeReplyWanted = 0;
+        dropLines();
         measureLineHeight();
         measureCharWidth();
+        updateGutterWidth();
         recomputeVirtualGeometry();
         setProgress(100, 'Done');
         setTimeout(hideProgress, 600);
@@ -1671,60 +1835,99 @@
         if (state.pendingReplace) {
           const p = state.pendingReplace;
           state.pendingReplace = null;
-          sendReplace(p);
+          askReplace(p);
         }
         break;
       case 'lines': {
         const { start, lines, requestId } = msg;
-        for (let i = 0; i < lines.length; i++) {
-          state.cache.set(start + i, lines[i]);
-          state.inFlight.delete(start + i);
+        const req = state.pending.get(requestId);
+        if (!req || !Array.isArray(lines)) break; // not an answer to one of our requests
+        state.pending.delete(requestId);
+        // Asked before the lines were renumbered: obsolete, and whatever is
+        // visible has been asked again since.
+        if (req.epoch !== state.viewEpoch) break;
+        // The whole requested range is answered, even when fewer lines
+        // came back (end of file): nothing may stay "in flight" forever.
+        for (let i = req.start; i < req.end; i++) state.inFlight.delete(i);
+        // An accepted answer carries the authoritative line count.
+        if (Number.isInteger(msg.totalLines) && msg.totalLines >= 0 && msg.totalLines !== state.totalLines) {
+          takeTotalLines(msg.totalLines);
+          clampCaretToFile();
         }
-        if (requestId !== undefined) state.pending.delete(requestId);
+        for (let i = 0; i < lines.length; i++) {
+          const idx = start + i;
+          const guard = state.lineGuard.get(idx);
+          if (guard !== undefined && requestId < guard) continue; // edited here since it was asked
+          state.cache.set(idx, lines[i]);
+        }
         // Render only if we're still in the visible zone
-        if (start < state.visibleEnd && start + lines.length > state.visibleStart) render();
+        if (req.start < state.visibleEnd && req.end > state.visibleStart) scheduleRender();
         break;
       }
       case 'dirty': setDirty(msg.dirty); break;
       case 'invalidate':
-        state.cache.delete(msg.line);
-        state.inFlight.delete(msg.line);
-        render();
+        // One line changed on the extension side (undo / redo of an edit).
+        adoptRev(msg);
+        if (sawAllEdits(msg)) {
+          state.cache.delete(msg.line);
+          state.inFlight.delete(msg.line);
+          touchLine(msg.line);
+        } else {
+          // Edits of ours crossed it on the wire: they will not be applied
+          // (they carry the previous revision), yet they are displayed.
+          dropLines();
+        }
+        scheduleRender();
         break;
       case 'editRangeApplied': {
-        // Authoritative reply from the extension after a `editRange`
-        // (Enter, multi-line delete, line join). The webview applied an
-        // optimistic update; we now reconcile with the extension's view:
-        // - Sync totalLines (line count may have changed).
-        // - On undo, drop the cache entirely (the optimistic state is
-        //   stale) and re-fetch.
-        // - On do/redo, only apply the caret if the optimistic apply
-        //   wasn't fired (e.g. cache miss path).
-        if (typeof msg.totalLines === 'number' && msg.totalLines !== state.totalLines) {
-          state.totalLines = msg.totalLines;
-          recomputeVirtualGeometry();
-        }
-        if (msg.undone) {
-          state.cache.clear();
-          state.inFlight.clear();
+        // Authoritative message from the extension about the line
+        // structure. Either the answer to one of our `editRange` (it
+        // carries its requestId): applied (the view is already right if we
+        // showed the edit at once, else it is reloaded now) or turned down
+        // (`undone`). Or a change that did not start here: an undo, a
+        // revert (`undone`), a redo (`resync`). In those cases the view is
+        // reloaded.
+        adoptRev(msg);
+        const awaited = state.rangeReplyWanted !== 0 && msg.requestId === state.rangeReplyWanted;
+        if (awaited) state.rangeReplyWanted = 0;
+        // While a later edit of ours is still on its way, our own line
+        // count and caret are ahead of this message.
+        const settled = sawAllEdits(msg);
+        if (settled) takeTotalLines(msg.totalLines);
+        if (awaited || msg.undone || msg.resync) {
+          dropLines();
           state.hitsByLine.clear();
           state.cachedFrom = -1;
           state.cachedTo = -1;
+          if (settled) {
+            clampCaretToFile();
+            if (Number.isInteger(msg.caretLine) && Number.isInteger(msg.caretCol) && state.totalLines > 0) {
+              setCaret({ line: msg.caretLine, col: msg.caretCol }, false, false, true);
+            }
+          }
           render();
         }
         break;
       }
-      case 'saved':
+      case 'saved': {
         setDirty(false);
         saveIndicator.classList.add('hidden');
         saveBtn.disabled = false;
-        state.totalLines = msg.totalLines;
-        recomputeVirtualGeometry();
-        state.cache.clear();
-        state.inFlight.clear();
+        const settled = sawAllEdits(msg);
+        if (settled) takeTotalLines(msg.totalLines);
+        if (Number.isInteger(msg.rev) && msg.rev === state.rev) {
+          // Same revision: the document reads exactly as before.
+          refreshAfterSave();
+        } else {
+          // The file was read again from disk (it had grown): reload.
+          adoptRev(msg);
+          dropLines();
+          if (settled) clampCaretToFile();
+        }
         render();
         setStatus(`Saved — ${(msg.totalBytes / 1024 / 1024).toFixed(1)} MB`);
         break;
+      }
       case 'searchCount':
         // Emitted during the search to display the progressive counter.
         if (msg.requestId !== state.searchReqId) break;
@@ -1755,8 +1958,8 @@
         state.currentHit = msg.hit;
         state.currentHitIndex = msg.hit.index;
         searchCount.textContent =
-          `${(msg.hit.index + 1).toLocaleString()} / ${msg.total.toLocaleString()}`;
-        searchCount.title = '';
+          `${(msg.hit.index + 1).toLocaleString()} / ${msg.total.toLocaleString()}${state.hitsTruncated ? '+' : ''}`;
+        searchCount.title = state.hitsTruncated ? TOO_MANY_HITS : '';
         jumpToLine(msg.hit.line);
         // Make sure the target window's hits are loaded so the current
         // selection is visualized.
@@ -1793,14 +1996,15 @@
         if (msg.requestId !== state.searchReqId) break;
         state.searchActive = false;
         state.totalHits = msg.totalHits || 0;
+        state.hitsTruncated = !!msg.truncated;
         if (state.totalHits === 0) {
           searchCount.textContent = 'No results';
           state.currentHit = null;
           state.currentHitIndex = -1;
         } else {
           // Show “0 / N” immediately then jump to the first hit.
-          searchCount.textContent = `${state.totalHits.toLocaleString()} found`;
-          searchCount.title = '';
+          searchCount.textContent = `${state.totalHits.toLocaleString()}${state.hitsTruncated ? '+' : ''} found`;
+          searchCount.title = state.hitsTruncated ? TOO_MANY_HITS : '';
           // Select the first hit (equivalent to the old gotoHit(0) fired
           // when the first hits arrived, but now the extension answers in
           // the next message).
@@ -1813,16 +2017,15 @@
         scheduleRender();
         break;
       case 'replaceProgress': {
+        // The file is being rewritten: editing waits until it is done
+        // (banner + lock), search and scrolling stay available.
+        if (!state.replaceLocked) setReplaceLock(true);
+        replaceAllBtn.disabled = true;
         const pct = msg.totalBytes ? ((msg.bytesProcessed / msg.totalBytes) * 100) : 0;
-        setReplaceProgress(pct, msg.replacements, msg.stage);
+        setReplaceProgress(pct, msg.replacements);
         replaceProgress.textContent = '';
         break;
       }
-      case 'replaceStage':
-        // Write phase -> reindex phase transition: reset the bar to 0%
-        // to start over for the new phase, without flickering.
-        if (msg.stage === 'reindex') setReplaceProgress(0, undefined, 'reindex');
-        break;
       case 'replaceDone': {
         replaceAllBtn.disabled = false;
         setReplaceLock(false);
@@ -1830,10 +2033,10 @@
         replaceProgress.textContent = `${msg.replacements.toLocaleString()} replacement(s)`;
         // The file was rewritten extension-side: clear the cache and
         // re-run the search with the new contents.
-        state.totalLines = msg.totalLines;
-        recomputeVirtualGeometry();
-        state.cache.clear();
-        state.inFlight.clear();
+        adoptRev(msg);
+        if (sawAllEdits(msg)) takeTotalLines(msg.totalLines);
+        dropLines();
+        if (sawAllEdits(msg)) clampCaretToFile();
         resetSearchState();
         setDirty(false);
         setStatus(`Saved after replacement — ${(msg.totalBytes / 1024 / 1024).toFixed(1)} MB`);

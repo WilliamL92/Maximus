@@ -59,6 +59,11 @@
           "type": "number",
           "default": 0,
           "description": "Number of worker threads for search/replace. 0 = auto (uses os.availableParallelism()). 1 = single-threaded. Capped at the number of available cores."
+        },
+        "maximus.durableSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Wait until a rewritten file is physically on disk before it replaces the original (Save, Save As, Replace All). A power cut right after a save can then never leave a damaged file, but saves take the time needed to physically write the whole file."
         }
       }
     }

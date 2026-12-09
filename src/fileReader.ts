@@ -1,5 +1,7 @@
 import * as fs from 'fs';
-import { SparseLineIndex } from './lineIndex';
+import type { FileHandle } from 'fs/promises';
+import { SparseLineIndex, LineHint } from './lineIndex';
+import { findNthNewline } from './byteScan';
 
 /**
  * Reads a range of lines [start, end) from the file without loading more than
@@ -10,29 +12,61 @@ export interface ReadLinesOptions {
   maxLineBytes?: number; // truncate lines beyond this size
 }
 
+export interface ReadLineResult {
+  text: string;
+  /** true when the line is longer than `maxLineBytes` and `text` is only
+   *  its beginning followed by the truncation marker. */
+  truncated: boolean;
+}
+
+const TRUNCATION_MARKER = ' …[line truncated]';
+const DEFAULT_MAX_LINE_BYTES = 1 << 16; // 64 KB per line by default
+
+const READ_SIZE = 256 * 1024;
+/** First read when we already know where the first line starts. */
+const SEQUENTIAL_READ_SIZE = 64 * 1024;
+const POOL_MAX = 4;
+const pool: Buffer[] = [];
+function acquire(): Buffer { return pool.pop() ?? Buffer.allocUnsafe(READ_SIZE); }
+function release(b: Buffer): void { if (pool.length < POOL_MAX) pool.push(b); }
+
+/** Known line starts kept per reader (scrolling re-reads the same area). */
+const MAX_HINTS = 32;
+
 export class FileReader {
-  constructor(private fd: number, private index: SparseLineIndex) {}
+  private closing: Promise<void> | null = null;
+  private hints: LineHint[] = [];
+  private hintGeneration = -1;
+  /** Reads currently running, and who waits for them to finish. */
+  private active = 0;
+  private onIdle: (() => void) | null = null;
 
+  private constructor(private readonly handle: FileHandle, private readonly index: SparseLineIndex) {}
+
+  /**
+   * Opens the file for reading. The reader owns a `FileHandle`: unlike a
+   * raw numeric descriptor it cannot be closed twice, and it can never
+   * silently start reading another file because the OS recycled the
+   * descriptor number after a close.
+   */
   static async open(filePath: string, index: SparseLineIndex): Promise<FileReader> {
-    const fd = await fs.promises.open(filePath, 'r');
-    return new FileReader((fd as any).fd ?? (fd as unknown as number), index);
+    const handle = await fs.promises.open(filePath, 'r');
+    return new FileReader(handle, index);
   }
 
-  // Workaround: fs.promises.open returns a FileHandle, but we want a numeric
-  // fd for fs.read. So we use fs.open with a callback.
-  static openLegacy(filePath: string, index: SparseLineIndex): Promise<FileReader> {
-    return new Promise((resolve, reject) => {
-      fs.open(filePath, 'r', (err, fd) => {
-        if (err) return reject(err);
-        resolve(new FileReader(fd, index));
-      });
-    });
-  }
+  get closed(): boolean { return this.closing !== null; }
 
-  async close(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      fs.close(this.fd, (err) => (err ? reject(err) : resolve()));
-    });
+  /** Idempotent. Resolves once the descriptor is really released. Reads
+   *  already running are allowed to finish first; reads started afterwards
+   *  are refused. */
+  close(): Promise<void> {
+    if (!this.closing) {
+      this.closing = (async () => {
+        if (this.active > 0) await new Promise<void>((resolve) => { this.onIdle = resolve; });
+        await this.handle.close().catch(() => undefined);
+      })();
+    }
+    return this.closing;
   }
 
   /**
@@ -40,58 +74,174 @@ export class FileReader {
    * (without the trailing \n).
    */
   async readLines(start: number, end: number, opts: ReadLinesOptions = {}): Promise<string[]> {
-    const maxLineBytes = opts.maxLineBytes ?? 1 << 16; // 64 KB per line by default
-    if (end <= start) return [];
-    if (start >= this.index.totalLines) return [];
-    end = Math.min(end, this.index.totalLines);
-
-    const startOffset = await this.index.offsetOfLine(start, this.fd);
-    // Read in blocks until we have (end - start) lines.
     const lines: string[] = [];
-    const wanted = end - start;
-    const CHUNK = 1 << 16;
-    let pos = startOffset;
-    let pending = Buffer.alloc(0);
-
-    while (lines.length < wanted) {
-      const buf = Buffer.alloc(CHUNK);
-      const { bytesRead } = await new Promise<{ bytesRead: number }>((resolve, reject) => {
-        fs.read(this.fd, buf, 0, CHUNK, pos, (err, br) => (err ? reject(err) : resolve({ bytesRead: br })));
-      });
-      if (bytesRead === 0) {
-        // EOF: flush any pending bytes as the final line
-        if (pending.length > 0 && lines.length < wanted) {
-          lines.push(decodeLine(pending, maxLineBytes));
-          pending = Buffer.alloc(0);
-        }
-        break;
-      }
-      pos += bytesRead;
-      const slice = buf.slice(0, bytesRead);
-      const combined = pending.length === 0 ? slice : Buffer.concat([pending, slice]);
-      let lineStart = 0;
-      for (let i = 0; i < combined.length && lines.length < wanted; i++) {
-        if (combined[i] === 0x0a) {
-          let lineEnd = i;
-          if (lineEnd > lineStart && combined[lineEnd - 1] === 0x0d) lineEnd--; // strip \r
-          lines.push(decodeLine(combined.slice(lineStart, lineEnd), maxLineBytes));
-          lineStart = i + 1;
-        }
-      }
-      pending = combined.slice(lineStart);
-      if (pending.length > maxLineBytes * 4) {
-        // Safety: abnormally long line, truncate it
-        lines.push(decodeLine(pending.slice(0, maxLineBytes), maxLineBytes) + ' …[line truncated]');
-        pending = Buffer.alloc(0);
-      }
-    }
+    await this.scan(start, end, opts.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES, lines);
     return lines;
   }
-}
 
-function decodeLine(buf: Buffer, max: number): string {
-  if (buf.length > max) {
-    return buf.slice(0, max).toString('utf8') + ' …[line truncated]';
+  /** Reads one line and tells whether it had to be truncated (an edit
+   *  built from a truncated line would destroy the rest of it). */
+  async readLine(line: number, opts: ReadLinesOptions = {}): Promise<ReadLineResult | null> {
+    const lines: string[] = [];
+    const truncated = await this.scan(line, line + 1, opts.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES, lines);
+    if (lines.length === 0) return null;
+    return { text: lines[0], truncated };
   }
-  return buf.toString('utf8');
+
+  // ---- internals -------------------------------------------------------
+
+  private bestStart(line: number): LineHint {
+    const index = this.index;
+    if (this.hintGeneration !== index.generation) {
+      this.hints = [];
+      this.hintGeneration = index.generation;
+    }
+    const a = index.anchorIndexForLine(line);
+    let bestLine = index.anchorLines[a];
+    let bestOffset = index.anchorOffsets[a];
+    for (let i = 0; i < this.hints.length; i++) {
+      const h = this.hints[i];
+      if (h.line <= line && h.line > bestLine) { bestLine = h.line; bestOffset = h.offset; }
+    }
+    return { line: bestLine, offset: bestOffset };
+  }
+
+  private remember(line: number, offset: number, generation: number): void {
+    // The index may have been rebuilt while we were awaiting a read.
+    if (generation !== this.index.generation || generation !== this.hintGeneration) return;
+    const hints = this.hints;
+    for (let i = 0; i < hints.length; i++) {
+      if (hints[i].line === line) { hints[i].offset = offset; return; }
+    }
+    if (hints.length >= MAX_HINTS) hints.shift();
+    hints.push({ line, offset });
+  }
+
+  /**
+   * Single forward pass: skips from the nearest known line start to `start`,
+   * then decodes lines until `end`. Appends to `out`; returns whether any
+   * decoded line was truncated.
+   */
+  private async scan(start: number, end: number, maxLineBytes: number, out: string[]): Promise<boolean> {
+    if (this.closing) throw new Error('The file is not open.');
+    if (end <= start) return false;
+    const total = this.index.totalLines;
+    if (start < 0 || start >= total) return false;
+    if (end > total) end = total;
+    this.active++;
+    try {
+      return await this.scanRange(start, end, maxLineBytes, out);
+    } finally {
+      if (--this.active === 0 && this.onIdle) {
+        const wake = this.onIdle;
+        this.onIdle = null;
+        wake();
+      }
+    }
+  }
+
+  private async scanRange(start: number, end: number, maxLineBytes: number, out: string[]): Promise<boolean> {
+    const wanted = end - start;
+
+    const from = this.bestStart(start);
+    const generation = this.index.generation;
+    let pos = from.offset;
+    let skipLeft = start - from.line;
+
+    // Partial line carried across read boundaries (bounded: we keep at most
+    // maxLineBytes + 1 bytes of it — enough to decide about truncation —
+    // and drop the rest instead of accumulating a monster line in RAM).
+    let carry: Buffer | null = null;
+    let carryLen = 0;
+    let carryMore = false;
+    let anyTruncated = false;
+
+    const buf = acquire();
+    try {
+      let readSize = skipLeft > 0 ? READ_SIZE : SEQUENTIAL_READ_SIZE;
+      for (;;) {
+        const { bytesRead } = await this.handle.read(buf, 0, readSize, pos);
+        readSize = READ_SIZE;
+        if (bytesRead === 0) {
+          // EOF: flush any pending bytes as the final line (no terminator,
+          // so nothing is stripped).
+          if (skipLeft === 0 && carryLen > 0 && out.length < wanted) {
+            if (carryMore || carryLen > maxLineBytes) {
+              out.push(carry!.toString('utf8', 0, maxLineBytes) + TRUNCATION_MARKER);
+              anyTruncated = true;
+            } else {
+              out.push(carry!.toString('utf8', 0, carryLen));
+            }
+          }
+          break;
+        }
+
+        let p = 0;
+        if (skipLeft > 0) {
+          const r = findNthNewline(buf, 0, bytesRead, skipLeft);
+          if (r < 0) {
+            skipLeft -= -(r + 1);
+            pos += bytesRead;
+            continue;
+          }
+          p = r + 1;
+          skipLeft = 0;
+          this.remember(start, pos + p, generation);
+        }
+
+        while (out.length < wanted) {
+          const nl = buf.indexOf(0x0a, p);
+          if (nl === -1 || nl >= bytesRead) break;
+          if (carryLen === 0 && !carryMore) {
+            // Whole line inside this read: decode straight from the buffer.
+            let lineEnd = nl;
+            if (lineEnd > p && buf[lineEnd - 1] === 0x0d) lineEnd--; // strip \r
+            if (lineEnd - p > maxLineBytes) {
+              out.push(buf.toString('utf8', p, p + maxLineBytes) + TRUNCATION_MARKER);
+              anyTruncated = true;
+            } else {
+              out.push(buf.toString('utf8', p, lineEnd));
+            }
+          } else {
+            // Line started in a previous read: finish assembling it.
+            const room = maxLineBytes + 1 - carryLen;
+            const part = nl - p;
+            if (part > room) carryMore = true;
+            const take = Math.min(part, room);
+            if (take > 0) { buf.copy(carry!, carryLen, p, p + take); carryLen += take; }
+            let len = carryLen;
+            if (!carryMore && len > 0 && carry![len - 1] === 0x0d) len--; // strip \r
+            if (carryMore || len > maxLineBytes) {
+              out.push(carry!.toString('utf8', 0, maxLineBytes) + TRUNCATION_MARKER);
+              anyTruncated = true;
+            } else {
+              out.push(carry!.toString('utf8', 0, len));
+            }
+            carryLen = 0;
+            carryMore = false;
+          }
+          p = nl + 1;
+        }
+
+        if (out.length >= wanted) {
+          this.remember(end, pos + p, generation);
+          break;
+        }
+
+        // Keep the unfinished tail of this read for the next iteration.
+        const tail = bytesRead - p;
+        if (tail > 0) {
+          if (!carry) carry = Buffer.allocUnsafe(maxLineBytes + 1);
+          const room = maxLineBytes + 1 - carryLen;
+          if (tail > room) carryMore = true;
+          const take = Math.min(tail, room);
+          if (take > 0) { buf.copy(carry, carryLen, p, p + take); carryLen += take; }
+        }
+        pos += bytesRead;
+      }
+    } finally {
+      release(buf);
+    }
+    return anyTruncated;
+  }
 }
