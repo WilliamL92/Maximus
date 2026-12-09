@@ -348,7 +348,8 @@ export interface ReplaceResult {
 export async function streamReplaceAll(
   filePath: string,
   opts: ReplaceOptions,
-  onProgress?: (bytesProcessed: number, totalBytes: number, replacements: number) => void
+  onProgress?: (bytesProcessed: number, totalBytes: number, replacements: number) => void,
+  beforeRename?: () => Promise<void>
 ): Promise<ReplaceResult> {
   const matcher = buildMatcher(opts);
   if (!matcher) {
@@ -362,7 +363,8 @@ export async function streamReplaceAll(
   const totalBytes = stat.size;
   const tmp = filePath + '.maximus-tmp-' + Date.now() + '-' + crypto.randomBytes(8).toString('hex');
   // 'wx' = O_CREAT | O_EXCL: refuses to follow a pre-existing symlink/file.
-  const out = fs.createWriteStream(tmp, { flags: 'wx' });
+  // The deep write buffer lets reading overlap writing; 'drain' still bounds it.
+  const out = fs.createWriteStream(tmp, { flags: 'wx', highWaterMark: 1 << 24 });
   const input = fs.createReadStream(filePath, { encoding: 'utf8', highWaterMark: 1 << 20 });
 
   let buffer = '';
@@ -417,6 +419,12 @@ export async function streamReplaceAll(
           lastReport = bytesProcessed;
           onProgress(bytesProcessed, totalBytes, replacements);
         }
+        // Reading outruns the disk: without waiting for 'drain' the whole
+        // rewritten file piles up in memory.
+        if (out.writableNeedDrain) {
+          input.pause();
+          out.once('drain', () => input.resume());
+        }
       });
       input.on('end', () => {
         if (buffer.length > 0) {
@@ -428,6 +436,9 @@ export async function streamReplaceAll(
     });
 
     if (onProgress) onProgress(totalBytes, totalBytes, replacements);
+    // Windows refuses to rename over a file that is still open.
+    if (!input.closed) await new Promise<void>((resolve) => input.once('close', () => resolve()));
+    if (beforeRename) await beforeRename();
     await safeRename(tmp, filePath);
     const newStat = await fs.promises.stat(filePath);
     return { replacements, totalLines: lineNo, totalBytes: newStat.size };

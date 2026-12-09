@@ -1801,6 +1801,10 @@
           // Show “0 / N” immediately then jump to the first hit.
           searchCount.textContent = `${state.totalHits.toLocaleString()} found`;
           searchCount.title = '';
+          // Hits asked for while the search ran came back empty: drop them,
+          // or the window looks cached and the match is never highlighted.
+          state.cachedFrom = -1;
+          state.cachedTo = -1;
           // Select the first hit (equivalent to the old gotoHit(0) fired
           // when the first hits arrived, but now the extension answers in
           // the next message).

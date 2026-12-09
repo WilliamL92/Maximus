@@ -76,6 +76,12 @@ export class EditOverlay {
     return out;
   }
 
+  /** Lines inserted at or after `line` (past the end of the file), in order. */
+  insertionsFrom(line: number): string[] {
+    const keys = [...this.insertions.keys()].filter((k) => k >= line).sort((a, b) => a - b);
+    return keys.flatMap((k) => this.insertions.get(k) ?? []);
+  }
+
   // ---- Virtual line API ------------------------------------------------
   // The webview talks in "virtual line indices" (i.e. line numbers AFTER
   // the overlay has been applied). The overlay maps each virtual line to

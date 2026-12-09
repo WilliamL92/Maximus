@@ -94,7 +94,10 @@ export async function parallelSearch(
     workers.push(w);
     w.on('message', (msg: any) => {
       if (abort?.aborted) {
+        // A terminated worker exits with code 1, which the exit handler
+        // ignores: settle here or the aborted search never completes.
         w.terminate().catch(() => undefined);
+        resolve();
         return;
       }
       if (msg.type === 'hits') {

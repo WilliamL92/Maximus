@@ -337,7 +337,7 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
             });
           }
         } catch (e: any) {
-          wv.postMessage({ type: 'error', message: 'Search failed: ' + e.message });
+          wv.postMessage({ type: 'error', message: 'Search failed: ' + safeErrorMessage(e) });
         }
         break;
       }
@@ -450,6 +450,12 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
                 totalBytes: total,
                 replacements: repl,
               });
+            },
+            async () => {
+              if (doc.reader) {
+                try { await doc.reader.close(); } catch { /* */ }
+                doc.reader = undefined;
+              }
             }
           );
           // After the atomic rename done by streamReplaceAll: the current
@@ -522,7 +528,8 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     const raw = await doc.reader.readLines(origLine, origLine + 1);
     if (raw.length === 0) return null;
     const applied = doc.overlay.applyToRange(origLine, raw);
-    return applied[0] ?? null;
+    // Lines inserted before this one come first: the line itself is last.
+    return applied[applied.length - 1] ?? null;
   }
 
   /** Raw orig line content (no overlay), used by replaceVirtualRange when
@@ -598,6 +605,10 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
         type: 'saveError',
         message: safeErrorMessage(e),
       });
+      // Keep the file readable after a failed save.
+      if (!doc.reader) {
+        try { doc.reader = await FileReader.openLegacy(doc.uri.fsPath, doc.index); } catch { /* */ }
+      }
       throw e;
     }
   }
@@ -634,7 +645,8 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     const tmp = makeTmpPath(destination.fsPath);
     // 'wx' = O_CREAT | O_EXCL: refuses to follow a pre-existing symlink or
     // overwrite an existing file at that path (defense-in-depth).
-    const out = fs.createWriteStream(tmp, { flags: 'wx' });
+    // The deep write buffer lets reading overlap writing; 'drain' still bounds it.
+    const out = fs.createWriteStream(tmp, { flags: 'wx', highWaterMark: 1 << 24 });
     const input = fs.createReadStream(doc.uri.fsPath, { encoding: 'utf8', highWaterMark: 1 << 20 });
     let buffer = '';
     let lineNo = 0;
@@ -652,12 +664,18 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
             for (const l of out2) out.write(l + '\n');
             lineNo++;
           }
+          if (out.writableNeedDrain) {
+            input.pause();
+            out.once('drain', () => input.resume());
+          }
         });
         input.on('end', () => {
           if (buffer.length > 0) {
             const out2 = doc.overlay.applyToRange(lineNo, [buffer]);
             for (const l of out2) out.write(l + '\n');
+            lineNo++;
           }
+          for (const l of doc.overlay.insertionsFrom(lineNo)) out.write(l + '\n');
           out.end(() => resolve());
         });
         input.on('error', reject);
