@@ -80,10 +80,30 @@ no TypeScript. Vanilla JS loaded via `<script>` from the extension.
 - `vscode = acquireVsCodeApi()` at the very start.
 - Every `postMessage` that expects a response carries a `requestId`.
   Late responses must be ignored if `requestId !== state.xxxReqId`.
-- Known messages (extension → webview): `init`, `lines`, `searchCount`,
+- Known messages (extension → webview): `indexing`, `ready`, `lines`,
+  `dirty`, `invalidate`, `editRangeApplied`, `searchCount`,
   `searchProgress`, `searchDone`, `hitsRange`, `hitNav`, `saveStart`,
   `saveProgress`, `saveStage`, `saved`, `saveError`, `replaceProgress`,
-  `replaceStage`, `replaceCancelled`, `error`.- **Go to Line (Ctrl+G)** is fully webview-side: parse `\d+(?::\d+)?`,
+  `replaceDone`, `replaceError`, `replaceCancelled`, `error`.
+- Known messages (webview → extension): `webviewReady`, `requestLines`,
+  `edit`, `editRange`, `search`, `cancelSearch`, `queryHitsRange`,
+  `queryHitNav`, `confirmReplaceAll`, `save`. Every field is validated
+  extension-side; an unknown or malformed message is ignored.
+- **Edit revisions**: the webview shows a keystroke at once and sends it
+  with `rev: state.rev` plus what it had on the edited lines (`prev` for
+  `edit`, `expectFrom` / `expectTo` for `editRange`), and counts it in
+  `state.editsSent`. Messages from the extension carry `rev` (adopt it
+  with `adoptRev`) and `seen`; only when `sawAllEdits(msg)` do the line
+  count and caret of that message describe the current view. An
+  `editRangeApplied` with `undone: true` means "drop what you assumed and
+  reload" — never patch the cache by hand in that case.
+- **Truncated lines**: a line longer than 64 KB is displayed truncated
+  and cannot be edited in place (the extension refuses, the view
+  reloads); it can only be replaced or deleted as a whole.
+- **Replace All locks editing** (`setReplaceLock`) from the first
+  `replaceProgress` until `replaceDone` / `replaceError` /
+  `replaceCancelled`; search and scrolling stay available.
+- **Go to Line (Ctrl+G)** is fully webview-side: parse `\d+(?::\d+)?`,
   `jumpToLine(line)` to center via the anchored mode, then
   `setCaret({line, col}, false, false, /*scrollIntoView*/false)` so the
   caret lands at the exact position without re-scrolling. No extension
