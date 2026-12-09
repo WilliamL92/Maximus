@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Use when writing or changing tests, deciding what deserves a test, adding a fake, or when the coverage gate fails: the 80/20 testing policy. Trigger words: "test", "vitest", "coverage", "80/20", "mock", "fake", "stub", "fixture", "regression", "flaky".
+description: Use when writing or changing tests, deciding what deserves a test, adding a fake, or when the coverage gate or the layout suite fails: the 80/20 testing policy. Trigger words: "test", "vitest", "coverage", "80/20", "mock", "fake", "stub", "fixture", "regression", "flaky", "layout case", "overflow", "text fits", "Chromium", "Playwright".
 ---
 
 # Testing: the 80/20 policy
@@ -26,6 +26,8 @@ catches the bugs that matter: the tests on the critical paths, by behaviour.
    rename, a failure reported and the file reopened.
 7. **The webview's arithmetic**: the compressed scroll mapping, caret and
    selection moves, the line cache window (`webview` skill).
+8. **The words**: every key in six languages, no dash, nothing hard-coded
+   (`i18n` skill), and every bar fits (layout cases, below).
 
 ## The gate
 
@@ -33,7 +35,7 @@ catches the bugs that matter: the tests on the critical paths, by behaviour.
 `src/application`, `src/webview/domain` and `src/webview/application`: **80 %
 statements, lines and functions, 70 % branches**. Ports are left out (they
 declare interfaces). Adapters and the DOM are checked by contract tests, the
-bench (`performance` skill) and a pass in VS Code.
+layout suite, the bench (`performance` skill) and a pass in VS Code.
 
 ## How to write one
 
@@ -51,3 +53,33 @@ bench (`performance` skill) and a pass in VS Code.
 - Tests live in a `__tests__` folder next to the code, at most 150 lines a
   file like any source.
 
+## Layout cases
+
+The `layout` project (`npm run test:layout`, the last step of
+`npm run check`) runs `src/**/*.layout.test.ts` in a real Chromium
+(Playwright) at 640×360, the smallest editor ADR 0013 promises, once per
+language:
+
+- `src/test/layout/setup.ts` loads the webview's CSS, gives every
+  `--vscode-*` variable it reads an opaque stand-in, sets the editor font to
+  Courier New (Liberation Mono, same metrics, on Linux CI) and adds a CJK
+  metrics font so Japanese and Chinese measure 1 em a character everywhere.
+- `src/test/layout/scene.ts`: `showEditor(language)` writes the page markup
+  in that language's words and runs the webview's real `Page` and `Editor`;
+  a case drives it with `receive(...hostEvents)`, controller calls
+  (`editor.search.open(true)`, `editor.goto.showHint()`), `type(fieldId,
+  value)` and `posted(type)` for the request ids to answer.
+- `overflowsNow(language, words)` waits for the frame to settle, fails when
+  one of `words` is not on screen (a bar left closed), then lists every text
+  cut by a clipping ancestor, spilling out of its box or off the window, and
+  every placeholder wider than its field (`overflow.ts`, `controls.ts`,
+  checked themselves by `detector.layout.test.ts`).
+- Cases live in `src/webview/ui/__tests__/`: `toolbar.layout.test.ts`
+  (indexing, open file, modified, saving, reindexing, saved, errors) and
+  `search.layout.test.ts` (search, count, hit position, no results, replace
+  row, confirmation, lock banner, replace progress, go to line and its
+  hints).
+
+A new bar, banner or state with its own text needs its case. Fix the CSS
+(wrap, stack), not the detector; shorten a translation only when no layout
+can hold it, in that language only.

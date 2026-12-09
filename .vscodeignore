@@ -1,5 +1,5 @@
 # The package ships out/ (bundled host and workers), media/ (built webview),
-# README.md and CHANGELOG.md: everything else stays out.
+# l10n/, package.nls*.json, README.md and CHANGELOG.md: everything else stays out.
 src/**
 **/*.ts
 **/*.map

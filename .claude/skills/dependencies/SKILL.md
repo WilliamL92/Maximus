@@ -28,8 +28,10 @@ stays that way unless a feature truly needs a runtime package.
 - **Dependabot** (`.github/dependabot.yml`) opens grouped weekly upgrades for
   npm and GitHub Actions.
 - **Done means** `npm run check` is green and `npx vsce package` packs.
-- **Vitest moves as one**: `vitest` and `@vitest/coverage-v8` go to the
-  same version in the same commit.
+- **Vitest moves as one**: `vitest`, `@vitest/coverage-v8` and
+  `@vitest/browser-playwright` go to the same version in the same commit.
+- **Playwright picks the layout suite's Chromium**: after raising
+  `playwright`, run `npx playwright install chromium`.
 - **highlight.js draws the lines**: after raising it, open a few files of
   different languages in the Extension Development Host (F5) and compare the
   colours; `tools/bundle-highlight.mjs` lists the languages bundled.

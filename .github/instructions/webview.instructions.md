@@ -38,8 +38,8 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   user scroll (under 60 px, no recent wheel or key) moves one virtual line.
 - Every request that expects an answer carries an id from `RequestIds`; a
   late answer is dropped.
-- Every visible word comes from `context.text` (the `WebviewText` table) and
-  `formatText`; never a literal word in the DOM.
+- Every visible word comes from `context.text` (translated by the host) and
+  `formatText`; never a literal word in the DOM (`i18n` skill).
 
 ## Anti-patterns
 - ❌ Holding every hit or the whole file.

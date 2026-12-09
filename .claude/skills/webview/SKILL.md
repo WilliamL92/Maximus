@@ -84,10 +84,11 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
 
 ## Words
 
-Every visible word comes from `context.text`, the `WebviewText` table of
-`src/protocol/webview-text.ts`, filled with `formatText`; numbers through
-`toLocaleString()`. Never a literal word in `textContent`, `title` or
-`placeholder`.
+Every visible word comes from `context.text`, the `WebviewText` table the
+host translates (`i18n` skill), filled with `formatText`; numbers through
+`toLocaleString()`. A literal word in `textContent`, `title` or
+`placeholder` fails the hard-coded text gate. A new bar or state with its own
+text needs a layout case (`testing` skill, *Layout cases*).
 
 ## Anti-patterns
 
@@ -104,4 +105,4 @@ Every visible word comes from `context.text`, the `WebviewText` table of
 `domain` and `application` are unit-tested with fakes
 (`application/__tests__/`: `fake-ports`, `fake-views`, `FakeScheduler`,
 `editor-harness`) under the 80/20 coverage gate; the `ui` layer is checked
-by hand in VS Code.
+by the layout suite and by hand in VS Code.

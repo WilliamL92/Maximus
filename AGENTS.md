@@ -34,7 +34,9 @@ the product** (ADR 0009):
 
 And the engineering standard: hexagonal layers checked by `tools/quality`,
 classes behind ports, at most 150 lines a file, comments only for a why, no
-dead code, 80/20 coverage on domain and application.
+dead code, 80/20 coverage on domain and application, every visible word in
+six languages, no dash as punctuation in text users read, text that fits at
+640×360.
 
 ## Workflow
 

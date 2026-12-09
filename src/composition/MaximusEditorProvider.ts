@@ -4,7 +4,7 @@ import { renderPage } from "../adapters/vscode/page-html";
 import { VscodeWebviewChannel } from "../adapters/vscode/VscodeWebviewChannel";
 import { WebviewRouter } from "../application/router/WebviewRouter";
 import { DocumentSession } from "../application/state/DocumentSession";
-import { webviewText } from "../protocol/webview-text";
+import { translateWebviewText } from "../protocol/webview-text";
 import { createHostPorts, HostPorts } from "./host-ports";
 import { DocumentChanges, MaximusDocument } from "./MaximusDocument";
 
@@ -58,7 +58,9 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
       session.channel = undefined;
     });
     const { fileName } = session;
-    panel.webview.html = renderPage({ webview: panel.webview, mediaRoot, fileName, bufferLines, text: webviewText });
+    const text = translateWebviewText((english) => this.ports.translator.t(english));
+    const language = vscode.env.language;
+    panel.webview.html = renderPage({ webview: panel.webview, mediaRoot, fileName, bufferLines, language, text });
     void useCases.open.execute(webviewReady);
   }
 

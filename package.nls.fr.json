@@ -1,0 +1,9 @@
+{
+  "description": "Ouvrez, parcourez et modifiez des fichiers de plusieurs centaines de Go, et cherchez-y du texte, sans saturer la mémoire ni le disque.",
+  "command.openWith.title": "Ouvrir le fichier actuel",
+  "config.indexEveryNLines": "Nombre de lignes entre deux entrées de l’index clairsemé.",
+  "config.bufferLines": "Lignes préchargées hors de l’écran (au-dessus et au-dessous).",
+  "config.autoOpenThresholdMB": "Taille de fichier (Mo) à partir de laquelle Maximus est suggéré.",
+  "config.maxHitsInWebview": "Nombre maximal de résultats de recherche envoyés à la vue pour la navigation et la mise en évidence. Au-delà, le total reste exact mais seuls les premiers résultats sont navigables (évite de saturer la mémoire de la vue sur les fichiers de plusieurs Go).",
+  "config.searchWorkers": "Nombre de threads de travail pour la recherche et le remplacement. 0 = automatique (utilise os.availableParallelism()). 1 = un seul thread. Limité au nombre de cœurs disponibles."
+}

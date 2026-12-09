@@ -20,6 +20,10 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+- **Maximus speaks your language.** The editor, its messages and its
+  settings follow the display language of VS Code: English, French, German,
+  Spanish, Japanese or Simplified Chinese. A few status messages now read
+  differently, such as “Saved (2048.0 MB)”.
 - **The first lines of a very large file show when it opens.** On files of
   more than about 1.6 million lines, the first twenty lines stayed hidden
   above the top of the editor.

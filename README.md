@@ -1,25 +1,26 @@
 # Maximus
 
-**Open, browse, edit and search files of any size** — even hundreds of GB — directly in VS Code, without loading them into memory.
+**Open, browse, edit and search files of any size**, even hundreds of GB, directly in VS Code, without loading them into memory.
 
 VS Code refuses to open files larger than ~50 MB. Maximus removes this limit entirely with streaming I/O and virtual rendering: your editor stays responsive no matter how big the file is.
 
 ## Features
 
-- **Instant open** — A 2 GB file opens in ~3 seconds. No waiting, no memory spike.
-- **Full-text search** — Find any needle across the entire file in seconds, with regex, case-sensitivity and whole-word options.
-- **Find & Replace** — Replace all occurrences across the file with live progress.
-- **Full editing** — Click anywhere to type. Insert and delete lines, paste multi-line text, undo/redo. Edits are stored in memory and only touch the disk when you save.
-- **Smart save** — If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite.
-- **Go to Line** (`Ctrl+G`) — Jump to any line/column instantly, even in a 40-million-line file.
-- **Syntax highlighting** — 35+ languages highlighted on visible lines only — no overhead.
-- **Works everywhere** — Linux, macOS, Windows. No native dependencies.
+- **Instant open.** A 2 GB file opens in ~3 seconds. No waiting, no memory spike.
+- **Full-text search.** Find any needle across the entire file in seconds, with regex, case-sensitivity and whole-word options.
+- **Find & Replace.** Replace all occurrences across the file with live progress.
+- **Full editing.** Click anywhere to type. Insert and delete lines, paste multi-line text, undo/redo. Edits are stored in memory and only touch the disk when you save.
+- **Smart save.** If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite.
+- **Go to Line** (`Ctrl+G`). Jump to any line/column instantly, even in a 40-million-line file.
+- **Syntax highlighting.** 35+ languages highlighted on visible lines only, with no overhead.
+- **Works everywhere.** Linux, macOS, Windows. No native dependencies.
+- **Speaks your language.** The editor follows VS Code's display language: English, French, German, Spanish, Japanese or Simplified Chinese.
 
 ## How to use
 
 1. Right-click any file in the Explorer
 2. Select **Open With...** then choose **Maximus**
-3. That's it — browse, search and edit as you would in any text editor
+3. That's it: browse, search and edit as you would in any text editor
 
 Maximus never replaces your default editor. It's always available via "Open With..." for any file.
 

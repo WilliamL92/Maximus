@@ -12,7 +12,8 @@ here.
 Gates: `npm run check` = `npm run typecheck` (host and webview tsconfigs) ·
 `eslint . --max-warnings 0` · `node tools/quality/check.mjs` (size, comments,
 file names, the dependency rule) · `knip` (dead code) · `vitest run
---coverage` (80/20 gate). Hooks run the file-level rules on every edit.
+--coverage` (80/20 gate) · the layout suite. Hooks run the file-level rules on
+every edit.
 
 ESLint holds the rest at `error`: `naming-convention` (no `UPPER_CASE`
 constant), `max-lines` 150 counting every line, `complexity` 15, `max-depth`

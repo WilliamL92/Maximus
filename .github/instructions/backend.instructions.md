@@ -37,7 +37,7 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
   `patchSparseIndex` instead of rebuilding it.
 - Application code reaches VS Code, the file system and workers only through
   its ports (`application/ports/`); visible words through the `Translator`
-  port.
+  port (`i18n` skill).
 
 ## Anti-patterns
 - ❌ `postMessage(hits)` with millions of entries: serialization explodes.

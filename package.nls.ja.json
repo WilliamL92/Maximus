@@ -1,0 +1,9 @@
+{
+  "description": "数百GBのファイルでも、メモリやディスクを圧迫せずに開いて、閲覧、編集、検索できます。",
+  "command.openWith.title": "現在のファイルを開く",
+  "config.indexEveryNLines": "疎インデックスのエントリ間の行数です。",
+  "config.bufferLines": "画面外（上下）に事前に読み込む行数です。",
+  "config.autoOpenThresholdMB": "Maximusを提案するファイルサイズのしきい値（MB）です。",
+  "config.maxHitsInWebview": "ナビゲーションと強調表示のためにビューへ送る検索結果の最大数です。これを超えても総数は正確ですが、移動できるのは最初の結果だけです（数GBのファイルでビューのメモリが不足するのを防ぎます）。",
+  "config.searchWorkers": "検索と置換に使うワーカースレッドの数です。0は自動（os.availableParallelism()を使用）、1はシングルスレッドです。使用可能なコア数が上限です。"
+}

@@ -1,4 +1,7 @@
+import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
+
+const layoutTests = "src/**/*.layout.test.ts";
 
 export default defineConfig({
   test: {
@@ -25,8 +28,26 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.ts"],
-          exclude: [...configDefaults.exclude],
+          exclude: [...configDefaults.exclude, layoutTests],
           environment: "node",
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // The editor's bars in every language, in a real Chromium, in the
+          // smallest editor VS Code lays out (ADR 0013).
+          name: "layout",
+          include: [layoutTests],
+          setupFiles: ["src/test/layout/setup.ts"],
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            headless: true,
+            screenshotFailures: false,
+            viewport: { width: 640, height: 360 },
+            instances: [{ browser: "chromium" }],
+          },
         },
       },
     ],

@@ -15,7 +15,7 @@ to `master` publishes a new version (ADR 0011).
 
 Stack: **TypeScript** on both sides, **Node `worker_threads`** for indexing
 and search, **esbuild** bundles (ADR 0010), **highlight.js** in the webview,
-**vitest** (unit tests and coverage).
+**vitest** (unit, coverage, and a Chromium layout suite through Playwright).
 Every tool on its latest stable version (`dependencies` skill).
 
 [README.md](./README.md) is the Marketplace page: it is canonical for *what*
@@ -53,7 +53,7 @@ How it reads in this stack:
 ## Definition of done
 
 ```bash
-npm run check   # typecheck (host + webview) · eslint --max-warnings 0 · tools/quality · knip · vitest + 80/20 coverage gate
+npm run check   # typecheck (host + webview) · eslint --max-warnings 0 · tools/quality · knip · vitest + 80/20 coverage gate · layout suite
 ```
 
 CI runs the same gates, packages the extension and runs the security audits
@@ -97,9 +97,21 @@ prepaChess repos'; only `tools/quality/config.mjs` is this repo's.
    (`release-flow` skill).
 6. **No manual version bump.** CI bumps the patch on every push to `master`;
    set a higher minor or major in `package.json` yourself for a bigger jump.
-7. **Every webview message is validated at the host boundary**
+7. **Every visible word is translated**: through `vscode.l10n.t` on the host,
+   through `src/protocol/webview-text.ts` for the webview, and in all six
+   languages (en, fr, de, es, ja, zh-cn). `npm run check` fails on a missing
+   one (ADR 0012, `i18n` skill).
+8. **Every webview message is validated at the host boundary**
    (`WebviewRouter`), and errors reach the webview through
    `safeErrorMessage` only (`security` skill).
+9. **No dash as punctuation in what the user reads**: catalogues, release
+   notes, the README and strings in code use no em dash, no en dash outside a
+   number range, no hyphen standing between spaces. `npm run check` fails on
+   one (ADR 0008).
+10. **Text fits in every language**: the editor's toolbar, bars and banners
+    show their text whole in all six languages in a 640×360 editor. Fix the
+    layout, not the gate; the layout suite checks it (ADR 0013, `testing`
+    skill, *Layout cases*).
 
 ## When to consult a skill
 
@@ -107,13 +119,14 @@ prepaChess repos'; only `tools/quality/config.mjs` is this repo's.
 |-------|-------|
 | Layers, ports and adapters, where code lives | `architecture` |
 | OOP and patterns, naming, 150 lines, comments, dead code, DRY/KISS | `code-quality` |
-| What to test, fakes, the coverage gate | `testing` |
+| What to test, fakes, the coverage gate, layout cases | `testing` |
 | Adding or upgrading packages, toolchains, Dependabot | `dependencies` |
 | Index, overlay, save strategies, workers, the host's use cases | `extension-host` |
 | Virtual scroll, rendering, caret and selection, the webview's layers | `webview` |
 | Hot paths, memory, throttling, the bench | `performance` |
 | CSP, message validation, temporary files, security gates | `security` |
 | CI, versioning, release notes | `release-flow` |
+| Visible text, translations, adding a language | `i18n` |
 
 ## Layout shortcut
 
@@ -137,13 +150,17 @@ src/
 │                   vscode/ (channel, dialogs, settings, translator, page)
 ├─ composition/     The real adapters, a document's use cases, the provider
 ├─ extension.ts     activate(): the custom editor and "Open With Maximus"
-└─ webview/         The webview's own hexagon (`webview` skill): domain/,
-                    application/, adapters/, ui/ (+ ui/styles/), main.ts
+├─ webview/         The webview's own hexagon (`webview` skill): domain/,
+│                   application/, adapters/, ui/ (+ ui/styles/), main.ts
+└─ test/            i18n/ (catalogue, key, hard-coded text and dash gates),
+                    layout/ (the layout suite's scene, detectors, CJK font)
+l10n/               bundle.l10n.<language>.json (host and webview words)
+package.nls*.json   The manifest's words (commands, settings)
 media/              Build output (webview bundle, highlight.js) + icon.png
 out/                Build output (extension.js, index-worker.js, search-worker.js)
 tools/              build-host, build-webview, bundle-highlight, watch,
                     changelog helpers, sample generators, bench/,
-                    quality/ + hooks/
+                    cjk-metrics-font, quality/ + hooks/
 docs/adr/           Architecture decision records
 ```
 

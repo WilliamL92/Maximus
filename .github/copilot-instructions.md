@@ -54,6 +54,12 @@ Strict TypeScript: no `any`, no non-null `!`, no `@ts-ignore`, no
   try something (every push to `master` publishes).
 - A user-visible change gets one short, non-technical bullet under
   `[Unreleased]` in `CHANGELOG.md`; no manual version bump.
+- Every visible word goes through `vscode.l10n.t` (host) or
+  `src/protocol/webview-text.ts` (webview) and exists in en, fr, de, es, ja and
+  zh-cn (`l10n/`, `package.nls*.json`).
+- No dash as punctuation in text users read (catalogues, release notes, the
+  README, strings in code).
+- Text fits at a 640×360 editor in all six languages (layout suite).
 
 ## Performance (ADR 0009)
 

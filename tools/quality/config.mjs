@@ -15,10 +15,13 @@ export default {
     "Performance is the product: no O(file size) work on the extension host's main thread, no whole-file buffer in RAM, typed arrays across workers (performance skill).",
     "User-visible change: one short non-technical bullet under [Unreleased] in CHANGELOG.md; none for internal work.",
     "No manual version bump — CI bumps the patch on every push to master.",
+    "Every visible word goes through the l10n catalogues and exists in all six languages (i18n skill).",
     "Every webview message is validated at the host boundary; errors reach the webview through safeErrorMessage only (security skill).",
+    "Text the user reads (catalogues, release notes, strings in code) uses no dash as punctuation: no em dash, no en dash outside a number range, no lone hyphen. Write a comma, a colon, parentheses or a new sentence (ADR 0008).",
+    "Text fits in every language: the editor's toolbar, bars and banners show their text whole in all six languages at the 640×360 minimum editor (no overflow, clipping or truncated label); layouts wrap instead of fixing a width, and the layout suite checks it (ADR 0013).",
   ],
   changelog: {
-    userVisible: [/^src\//, /^package\.json$/],
+    userVisible: [/^src\//, /^l10n\//, /^package(?:\.nls(?:\.[\w-]+)?)?\.json$/],
     reminder: [
       "Reminder — committing without CHANGELOG.md staged.",
       "If this commit changes something the user can SEE or DO, add a bullet under `## [Unreleased]`:",

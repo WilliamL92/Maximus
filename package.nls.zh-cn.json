@@ -1,0 +1,9 @@
+{
+  "description": "打开、浏览、编辑和搜索数百 GB 的文件，不会占满内存或磁盘。",
+  "command.openWith.title": "打开当前文件",
+  "config.indexEveryNLines": "稀疏索引中两个条目之间的行数。",
+  "config.bufferLines": "在屏幕外（上方和下方）预加载的行数。",
+  "config.autoOpenThresholdMB": "文件大小阈值（MB），超过后建议使用 Maximus。",
+  "config.maxHitsInWebview": "发送到视图用于导航和高亮的搜索结果的最大数量。超出后总数仍然准确，但只能导航到前面的结果（避免在数 GB 的文件上占满视图内存）。",
+  "config.searchWorkers": "用于搜索和替换的工作线程数。0 表示自动（使用 os.availableParallelism()），1 表示单线程。上限为可用的核心数。"
+}

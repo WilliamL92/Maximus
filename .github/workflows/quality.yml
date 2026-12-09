@@ -30,6 +30,9 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      # The layout suite renders the editor's bars in a real Chromium (ADR 0013).
+      - name: Chromium for the layout suite
+        run: npx playwright install --with-deps chromium
       - name: Definition of done
         run: npm run check
       # What the Marketplace would get: builds and packs, publishes nothing.

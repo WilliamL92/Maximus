@@ -10,8 +10,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["./**/*.ts", "../protocol/**/*.ts"]
+  "include": ["./**/*.ts", "../protocol/**/*.ts", "../test/layout/**/*.ts"]
 }

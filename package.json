@@ -1,7 +1,7 @@
 {
   "name": "maximus",
   "displayName": "Maximus",
-  "description": "Open, browse, edit and search files of several hundred GB without saturating RAM or disk.",
+  "description": "%description%",
   "version": "0.1.4",
   "icon": "media/icon.png",
   "publisher": "maximus1",
@@ -17,6 +17,7 @@
   ],
   "activationEvents": [],
   "main": "./out/extension.js",
+  "l10n": "./l10n",
   "contributes": {
     "customEditors": [
       {
@@ -33,7 +34,8 @@
     "commands": [
       {
         "command": "maximus.openWith",
-        "title": "Maximus: Open current file"
+        "category": "Maximus",
+        "title": "%command.openWith.title%"
       }
     ],
     "configuration": {
@@ -42,27 +44,27 @@
         "maximus.indexEveryNLines": {
           "type": "number",
           "default": 1000,
-          "description": "Number of lines between each sparse index entry."
+          "description": "%config.indexEveryNLines%"
         },
         "maximus.bufferLines": {
           "type": "number",
           "default": 20,
-          "description": "Lines pre-loaded off-screen (top/bottom)."
+          "description": "%config.bufferLines%"
         },
         "maximus.autoOpenThresholdMB": {
           "type": "number",
           "default": 50,
-          "description": "File size threshold (MB) above which Maximus is suggested."
+          "description": "%config.autoOpenThresholdMB%"
         },
         "maximus.maxHitsInWebview": {
           "type": "number",
           "default": 100000,
-          "description": "Maximum number of search results sent to the webview for navigation/highlighting. Beyond this, the total count remains accurate but only the first hits are navigable (avoids webview memory saturation on multi-GB files)."
+          "description": "%config.maxHitsInWebview%"
         },
         "maximus.searchWorkers": {
           "type": "number",
           "default": 0,
-          "description": "Number of worker threads for search/replace. 0 = auto (uses os.availableParallelism()). 1 = single-threaded. Capped at the number of available cores."
+          "description": "%config.searchWorkers%"
         }
       }
     }
@@ -77,7 +79,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --project unit",
-    "check": "npm run typecheck && eslint . --max-warnings 0 && node tools/quality/check.mjs && knip && vitest run --coverage --project unit",
+    "test:layout": "vitest run --project layout",
+    "fonts:cjk-metrics": "node tools/cjk-metrics-font.mjs src/test/layout/cjk-metrics.ttf",
+    "check": "npm run typecheck && eslint . --max-warnings 0 && node tools/quality/check.mjs && knip && vitest run --coverage --project unit && vitest run --project layout",
     "gen-huge": "node tools/gen-huge.mjs",
     "gen-multi": "node tools/gen-multi.mjs"
   },
@@ -85,6 +89,7 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "@types/vscode": "1.85.0",
+    "@vitest/browser-playwright": "^5.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
@@ -92,6 +97,7 @@
     "globals": "^17.15.0",
     "highlight.js": "^11.12.0",
     "knip": "^6.55.0",
+    "playwright": "^1.65.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"

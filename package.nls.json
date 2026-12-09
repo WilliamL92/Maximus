@@ -1,0 +1,9 @@
+{
+  "description": "Open, browse, edit and search files of several hundred GB without saturating RAM or disk.",
+  "command.openWith.title": "Open current file",
+  "config.indexEveryNLines": "Number of lines between each sparse index entry.",
+  "config.bufferLines": "Lines pre-loaded off-screen (top/bottom).",
+  "config.autoOpenThresholdMB": "File size threshold (MB) above which Maximus is suggested.",
+  "config.maxHitsInWebview": "Maximum number of search results sent to the webview for navigation/highlighting. Beyond this, the total count remains accurate but only the first hits are navigable (avoids webview memory saturation on multi-GB files).",
+  "config.searchWorkers": "Number of worker threads for search/replace. 0 = auto (uses os.availableParallelism()). 1 = single-threaded. Capped at the number of available cores."
+}

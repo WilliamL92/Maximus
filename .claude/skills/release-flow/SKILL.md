@@ -62,7 +62,9 @@ to know what changed for them.
 
 - Talk about what the user sees or can now do.
 - Bold headline, then one or two short sentences.
-- Plain words.
+- Plain words; no dash as punctuation (no em dash, no spaced en dash or
+  hyphen): a comma, a colon or a second sentence. A test fails on one
+  (ADR 0008).
 
 **Don't:**
 

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { escapeHtml } from "../../protocol/escape-html";
 import { pageBody } from "../../protocol/page-markup";
+import { WebviewConfig } from "../../protocol/WebviewConfig";
 import { WebviewText } from "../../protocol/webview-text";
 
 const defaultBufferLines = 20;
@@ -12,6 +13,8 @@ export interface PageInput {
   mediaRoot: vscode.Uri;
   fileName: string;
   bufferLines: number;
+  /** VS Code's display language, such as `fr` or `zh-cn`. */
+  language: string;
   text: WebviewText;
 }
 
@@ -19,16 +22,22 @@ function sanitizeBufferLines(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(maxBufferLines, Math.floor(value))) : defaultBufferLines;
 }
 
+/** JSON a script element can hold: `<` escaped, so no `</script>` in the
+ *  text can end the element and start markup of its own. */
+function scriptJson(value: WebviewConfig): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 /** The webview page. Scripts run only with a fresh nonce from a secure
  *  source: a guessable one would let injected markup run code. */
-export function renderPage({ webview, mediaRoot, fileName, bufferLines, text }: PageInput): string {
+export function renderPage({ webview, mediaRoot, fileName, bufferLines, language, text }: PageInput): string {
   const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(mediaRoot, name));
   const nonce = randomBytes(24).toString("base64");
   const csp =
     `default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; ` +
     `script-src 'nonce-${nonce}'; font-src ${webview.cspSource};`;
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(language)}">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
@@ -37,7 +46,7 @@ export function renderPage({ webview, mediaRoot, fileName, bufferLines, text }: 
   <title>${escapeHtml(fileName)}</title>
 </head>
 <body>
-${pageBody(text)}  <script nonce="${nonce}">window.HFV_CONFIG = { bufferLines: ${sanitizeBufferLines(bufferLines)} };</script>
+${pageBody(text)}  <script nonce="${nonce}">window.HFV_CONFIG = ${scriptJson({ bufferLines: sanitizeBufferLines(bufferLines), text })};</script>
   <script nonce="${nonce}" src="${asset("highlight.min.js")}"></script>
   <script nonce="${nonce}" src="${asset("main.js")}"></script>
 </body>

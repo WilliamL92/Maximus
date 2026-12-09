@@ -22,7 +22,7 @@ const highlighter = new LineHighlighter(HljsHighlighter.fromPage());
 const page = new Page(state, highlighter);
 const editor = new Editor(
   { host, scheduler: new BrowserScheduler(), ...page.ports() },
-  { state, highlighter, text: webviewText, bufferLines: config.bufferLines },
+  { state, highlighter, text: { ...webviewText, ...config.text }, bufferLines: config.bufferLines },
 );
 page.bind(editor);
 host.listen((event) => editor.receive(event));

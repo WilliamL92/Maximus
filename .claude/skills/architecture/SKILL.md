@@ -73,6 +73,7 @@ answers the `webviewReady` handshake and hands every other message to
   `adapters/<technology>/`, wired in `composition/host-ports.ts`.
 - **Webview behaviour**: the same split inside `src/webview/` (`webview`
   skill).
+- **A word the user reads**: the catalogues (`i18n` skill), never inline.
 
 ## Concerns that span layers
 
