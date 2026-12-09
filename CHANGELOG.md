@@ -20,6 +20,9 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+- **The first lines of a very large file show when it opens.** On files of
+  more than about 1.6 million lines, the first twenty lines stayed hidden
+  above the top of the editor.
 - **Replace All works on Windows.** It used to stop with a permission
   error every time.
 - **Replace All and Save As handle very large files.** They no longer run

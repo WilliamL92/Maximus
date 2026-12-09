@@ -60,8 +60,9 @@ export class Frame {
       return view.scrollTop + lastLineTop - (totalLines - 1 - this.start) * lineHeight;
     }
     // Compressed, scrollTop carries several lines of float drift: snap the
-    // first visible line to the top rather than align it to the pixel.
-    if (this.geometry.scale < 1) return view.scrollTop - this.bufferLines * lineHeight;
+    // first visible line to the top rather than align it to the pixel. Near
+    // the start of the file fewer than `bufferLines` rows are drawn above it.
+    if (this.geometry.scale < 1) return view.scrollTop - (this.firstVisible - this.start) * lineHeight;
     return this.start * lineHeight - readScrollTop() + view.scrollTop;
   }
 

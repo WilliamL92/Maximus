@@ -95,4 +95,13 @@ describe("Frame", () => {
     expect(frame.end - frame.start).toBe(14);
     expect(frame.offset(view, anchors, totalLines, read(0))).toBe(1_000_000 - buffer * 18);
   });
+
+  it("shows the first line at the top of a compressed scrollbar", () => {
+    const totalLines = 40_000_000;
+    const { frame, anchors } = setup(totalLines);
+    const view = sample(0, totalLines);
+    frame.layout(view, anchors, totalLines);
+    expect(frame.start).toBe(0);
+    expect(frame.offset(view, anchors, totalLines, read(0))).toBe(0);
+  });
 });
