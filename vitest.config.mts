@@ -42,7 +42,9 @@ export default defineConfig({
           setupFiles: ["src/test/layout/setup.ts"],
           browser: {
             enabled: true,
-            provider: playwright(),
+            // Scrollbars shown, as VS Code shows them: they take room, and a
+            // press on one reaches the page.
+            provider: playwright({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } }),
             headless: true,
             screenshotFailures: false,
             viewport: { width: 640, height: 360 },

@@ -65,4 +65,5 @@ each GitHub Release carries the section of its version.
   Windows, saving it again could then fail with a permission error.
 - **A click puts the cursor where you click.** Once the text was scrolled
   sideways, the cursor landed a few characters to the left of the click, and
-  a drag or a double click selected the wrong text.
+  a drag or a double click selected the wrong text. Pressing the horizontal
+  scroll bar no longer moves the cursor to the bottom line.

@@ -63,8 +63,8 @@ layout suite, the bench (`performance` skill) and a pass in VS Code.
 
 The `layout` project (`npm run test:layout`, the last step of
 `npm run check`) runs `src/**/*.layout.test.ts` in a real Chromium
-(Playwright) at 640×360, the smallest editor ADR 0013 promises, once per
-language:
+(Playwright) at 640×360, the smallest editor ADR 0013 promises, its
+scrollbars shown as in VS Code, once per language:
 
 - `src/test/layout/setup.ts` loads the webview's CSS, gives every
   `--vscode-*` variable it reads an opaque stand-in, sets the editor font to
@@ -86,7 +86,7 @@ language:
   row, confirmation, lock banner, replace progress, go to line and its
   hints). `pointer.layout.test.ts` uses the same Chromium for the pointer: a
   click puts the caret on the character under it, the view scrolled
-  sideways or not.
+  sideways or not, and a press on the horizontal scrollbar leaves it alone.
 
 A new bar, banner or state with its own text needs its case. Fix the CSS
 (wrap, stack), not the detector; shorten a translation only when no layout

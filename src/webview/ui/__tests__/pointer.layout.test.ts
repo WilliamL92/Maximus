@@ -3,20 +3,21 @@ import { HostEvent } from "../../../protocol/HostEvent";
 import { atRest, showEditor } from "../../../test/layout/scene";
 import { byId, within } from "../dom";
 
-// A click puts the caret on the character under the pointer, in a real
-// Chromium: the column is measured where the rows are drawn, and they move
-// when the view scrolls sideways.
+// The pointer in a real Chromium: a click puts the caret on the character
+// under it, the view scrolled sideways or not, and a press on a scrollbar
+// only scrolls.
 
 const text = Array.from({ length: 40 }, (_, id) => `  {"id":${id},"ts":"2026-12-09T12:12:01Z","level":"DEBUG","user":"${"u".repeat(200)}"},`);
 const ready: HostEvent = { type: "ready", totalLines: text.length, totalBytes: 12_000, fileName: "logs.json", language: "plaintext", rev: 0, seen: 0 };
 
-async function openFile(): Promise<void> {
+async function openFile(): Promise<HTMLElement> {
   const { receive, posted } = showEditor("en");
   receive(ready);
   await atRest();
   const { requestId, start, end } = posted("requestLines");
   receive({ type: "lines", requestId, start, lines: text.slice(start, end), totalLines: text.length });
   await atRest();
+  return byId("viewport", HTMLElement);
 }
 
 /** Where the browser drew character `col` of `line`. */
@@ -36,6 +37,16 @@ function characterBox(line: number, col: number): DOMRect {
   throw new Error(`Line ${line} has no column ${col}`);
 }
 
+function rowAt(x: number, y: number): HTMLElement {
+  const row = document.elementFromPoint(x, y)?.closest(".row");
+  if (!(row instanceof HTMLElement)) throw new Error(`No row at ${x}, ${y}`);
+  return row;
+}
+
+function caretBox(): DOMRect {
+  return within(document, ".caret", HTMLElement).getBoundingClientRect();
+}
+
 function click(x: number, y: number): void {
   const pointer = { clientX: x, clientY: y, button: 0, pointerType: "mouse", pointerId: 1, bubbles: true };
   byId("viewport", HTMLElement).dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
@@ -44,8 +55,7 @@ function click(x: number, y: number): void {
 
 describe("a click in the text", () => {
   it.each([0, 123])("puts the caret before the character under the pointer, the view %ipx sideways", async (scrollLeft) => {
-    await openFile();
-    const viewport = byId("viewport", HTMLElement);
+    const viewport = await openFile();
     viewport.scrollLeft = scrollLeft;
     await atRest();
     expect(viewport.scrollLeft).toBe(scrollLeft);
@@ -53,8 +63,23 @@ describe("a click in the text", () => {
     const target = characterBox(5, 39);
     click(target.left + target.width / 4, target.top + target.height / 2);
     await atRest();
-    const caret = within(document, ".caret", HTMLElement).getBoundingClientRect();
-    expect(Math.abs(caret.left - target.left)).toBeLessThan(1);
-    expect(caret.top).toBe(within(document, '.row[data-line="5"]', HTMLElement).getBoundingClientRect().top);
+    expect(Math.abs(caretBox().left - target.left)).toBeLessThan(1);
+    expect(caretBox().top).toBe(rowAt(target.left, target.top + target.height / 2).getBoundingClientRect().top);
+  });
+});
+
+describe("a press on the horizontal scrollbar", () => {
+  it("leaves the caret where it was, while a click just above it lands on the row there", async () => {
+    const viewport = await openFile();
+    const box = viewport.getBoundingClientRect();
+    const barTop = box.top + viewport.clientTop + viewport.clientHeight;
+    expect(box.bottom).toBeGreaterThan(barTop);
+    const before = caretBox();
+    click(box.left + 200, barTop + 2);
+    await atRest();
+    expect([caretBox().left, caretBox().top]).toEqual([before.left, before.top]);
+    click(box.left + 200, barTop - 2);
+    await atRest();
+    expect(caretBox().top).toBe(rowAt(box.left + 200, barTop - 2).getBoundingClientRect().top);
   });
 });

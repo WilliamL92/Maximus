@@ -14,7 +14,7 @@ const edgePx = 4;
 export function bindPointer(drag: DragController, viewport: HTMLElement, rendered: HTMLElement, locator: PointerLocator): void {
   viewport.addEventListener("pointerdown", (event) => {
     if (!drag.accepts(event.button, event.buttons, event.pointerType)) return;
-    if (event.clientX > viewport.getBoundingClientRect().right - scrollbarWidth) return;
+    if (onScrollbar(viewport, event)) return;
     const pos = locator.position(event);
     if (!pos) return;
     drag.press(pos, event.shiftKey, event.pointerId);
@@ -41,4 +41,11 @@ export function bindPointer(drag: DragController, viewport: HTMLElement, rendere
     clearNativeSelection();
     event.preventDefault();
   });
+}
+
+/** Chromium hands a press on a scrollbar to the page as well. The bottom one,
+ *  there while a line is wider than the view, lies below the client area. */
+function onScrollbar(viewport: HTMLElement, event: PointerEvent): boolean {
+  const box = viewport.getBoundingClientRect();
+  return event.clientX > box.right - scrollbarWidth || event.clientY >= box.top + viewport.clientTop + viewport.clientHeight;
 }
