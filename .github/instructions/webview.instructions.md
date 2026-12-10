@@ -17,7 +17,9 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
 - **Virtual scroll**: only `Frame`'s window (visible lines plus
   `bufferLines`) is in the DOM. Never every line of the file. The rows keep
   the widest width drawn and stop at the end of the scroll range: the
-  scrollbars never change length under a dragged thumb.
+  scrollbars never change length under a dragged thumb. What the user sees
+  goes by `state.firstVisible`, the line at the top of the viewport, never
+  by `visibleStart` plus the buffer.
 - **Hits**: never all of them. `HitLoader` asks `queryHitsRange` for the
   drawn lines (60 ms debounce); navigation is `queryHitNav`
   (`next`, `prev`, `first`, `last`, `index`).

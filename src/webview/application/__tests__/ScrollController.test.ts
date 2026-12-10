@@ -16,17 +16,18 @@ describe("ScrollController", () => {
     const h = readyHarness(1000, numberedLines(12));
     h.viewport.top = 40;
     h.editor.scroll.onScroll();
-    // The step starts from visibleStart + bufferLines, line 2 at the top of the file.
-    expect(h.state.anchors.topAnchorLine).toBe(3);
-    expect(h.viewport.top).toBe(54);
-    expect(h.lines.lastDraw).toEqual([1, 15]);
+    // The step starts from the line at the top of the view, not from the
+    // buffer rows drawn above it, which the start of the file cuts short.
+    expect(h.state.anchors.topAnchorLine).toBe(1);
+    expect(h.viewport.top).toBe(18);
+    expect(h.lines.lastDraw).toEqual([0, 13]);
     h.viewport.top = 70;
     h.editor.scroll.onScroll();
-    expect(h.state.anchors.topAnchorLine).toBe(3);
+    expect(h.state.anchors.topAnchorLine).toBe(1);
     h.scheduler.advance(100);
     h.viewport.top = 30;
     h.editor.scroll.onScroll();
-    expect(h.state.anchors.topAnchorLine).toBe(2);
+    expect(h.state.anchors.topAnchorLine).toBe(0);
   });
 
   it("scrolls freely after a wheel or a key", () => {
@@ -49,7 +50,7 @@ describe("ScrollController", () => {
     const h = readyHarness(1000, numberedLines(12));
     h.viewport.top = 40;
     h.editor.scroll.onScroll();
-    expect(h.state.anchors.topAnchorLine).toBe(3);
+    expect(h.state.anchors.topAnchorLine).toBe(1);
     h.scheduler.advance(100);
     h.viewport.top = 9000;
     h.editor.scroll.onScroll();

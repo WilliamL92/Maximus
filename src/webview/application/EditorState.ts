@@ -12,9 +12,10 @@ export class EditorState {
   indexReady = false;
   /** Set during a Replace All: the host rewrites the file, a local edit would be lost. */
   replaceLocked = false;
-  /** The drawn window [visibleStart, visibleEnd), buffer rows included. */
+  /** The drawn window [visibleStart, visibleEnd), buffer rows included; firstVisible tops the viewport. */
   visibleStart = 0;
   visibleEnd = 0;
+  firstVisible = 0;
   readonly lines = new LineCache();
   /** The primary caret; `carets` holds it and those Ctrl+D added. */
   readonly caret = new Caret();

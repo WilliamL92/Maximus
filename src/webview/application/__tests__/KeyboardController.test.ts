@@ -87,7 +87,7 @@ describe("KeyboardController", () => {
   it("puts a caret at the top of the view for the first key", () => {
     const h = readyHarness(100, numberedLines(12));
     h.state.caret.head = null;
-    h.state.visibleStart = 7;
+    h.state.firstVisible = 7;
     press(h, "ArrowRight");
     expect(h.state.caret.head).toEqual({ line: 7, col: 1 });
   });

@@ -83,3 +83,8 @@ each GitHub Release carries the section of its version.
   bottom shows the last line of the file, and the text follows it again
   when you drag it back up. Text scrolled sideways no longer slides back to
   the left edge while you scroll down.
+- **The text stays still when the cursor moves near the top of a file.**
+  In the first twenty lines, each arrow key scrolled the text to put the
+  cursor's line at the top, and the cursor could go past the bottom of
+  the editor without the text following it. `Ctrl+D` now also brings into
+  view a match found just below the editor.

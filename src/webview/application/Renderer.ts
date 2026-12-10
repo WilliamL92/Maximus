@@ -42,6 +42,7 @@ export class Renderer {
     frame.layout(this.sample, anchors, lines.totalLines);
     state.visibleStart = frame.start;
     state.visibleEnd = frame.end;
+    state.firstVisible = frame.firstVisible;
     this.hitLoader.request(false);
     lines.forEachMissingRun(frame.start, frame.end, this.lineLoader.request);
     this.view.draw(frame.start, frame.end);

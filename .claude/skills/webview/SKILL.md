@@ -51,7 +51,11 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   `maximus.bufferLines` above and below, is in the DOM (`RowsView.draw`).
   The rows keep the widest width drawn (a line still loading draws as "…")
   and are cut at the end of the scroll range (`ScrollGeometry.spacerPx`):
-  the scrollbars never change length under a dragged thumb.
+  the scrollbars never change length under a dragged thumb. The line at
+  the top of the viewport is `state.firstVisible`; `visibleStart`, the
+  first row drawn, is up to `bufferLines` above it, fewer at the start of
+  the file. What the user sees (the caret's reveal, Ctrl+D, the arrow
+  step) goes by `firstVisible`.
 - **Compressed scrollbar**: past 30 million pixels the spacer is compressed
   and one pixel of scrollTop spans several lines. Every scrollTop ↔ virtual
   conversion goes through `ScrollGeometry.virtualTop` and `realTop`; the

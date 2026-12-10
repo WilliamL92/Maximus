@@ -27,6 +27,18 @@ describe("CaretController", () => {
     expect(h.state.anchors.programmaticScroll).toBe(false);
   });
 
+  it("leaves the view still while the caret moves among the lines shown at the top of the file", () => {
+    const h = readyHarness(100, numberedLines(12));
+    h.editor.caret.place({ line: 2, col: 0 }, false);
+    h.editor.caret.moveLines(-1, false);
+    expect(h.viewport.top).toBe(0);
+    h.editor.caret.moveLines(8, false);
+    expect(h.viewport.top).toBe(0);
+    h.editor.caret.moveLines(1, false);
+    expect(h.state.caret.head).toEqual({ line: 10, col: 0 });
+    expect(h.viewport.top).toBe(18);
+  });
+
   it("keeps the column aimed for across short lines", () => {
     const h = readyHarness(100, ["long line", "ab", "another one"]);
     h.editor.caret.place({ line: 0, col: 7 }, false);

@@ -13,8 +13,10 @@ export interface ViewSample {
 export class Frame {
   start = 0;
   end = 0;
+  /** The line at the top of the viewport: `start` is up to `bufferLines`
+   *  above it, fewer at the start of the file. */
+  firstVisible = 0;
   private visibleCount = 0;
-  private firstVisible = 0;
   private anchored = false;
   private atEnd = false;
 

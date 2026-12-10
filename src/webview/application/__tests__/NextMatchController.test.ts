@@ -60,6 +60,17 @@ describe("NextMatchController", () => {
     expect(h.viewport.top).toBeGreaterThan(400 * 18);
   });
 
+  it("shows a match below the view at the top of the file, and leaves the view still for one in it", () => {
+    const h = readyHarness(100, ["foo", ...Array.from({ length: 8 }, () => "x"), "foo", "x", "foo"]);
+    h.editor.caret.place({ line: 0, col: 1 }, false);
+    ctrlD(h);
+    ctrlD(h);
+    expect(h.state.anchors.anchorLine).toBe(-1);
+    ctrlD(h);
+    expect(selections(h)).toEqual([sel(0, 0, 3), sel(9, 0, 3), sel(11, 0, 3)]);
+    expect(h.state.anchors.anchorLine).toBe(11);
+  });
+
   it("drops an answer the carets or the text moved on from", () => {
     const moved = askingHost();
     moved.h.editor.caret.place({ line: 1, col: 1 }, false);

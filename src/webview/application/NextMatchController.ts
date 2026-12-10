@@ -107,10 +107,10 @@ export class NextMatchController {
   }
 
   private add(line: number, col: number, length: number): void {
-    const { state, viewport, bufferLines } = this.context;
+    const { state, viewport } = this.context;
     state.carets.add({ fromLine: line, fromCol: col, toLine: line, toCol: col + length });
     // Centered when out of view, as VS Code reveals the match.
-    const first = state.visibleStart + bufferLines;
+    const first = state.firstVisible;
     const count = Math.max(1, Math.floor(viewport.clientHeight() / state.geometry.lineHeight));
     if (line < first || line >= first + count) this.parts.scroll.jumpToLine(line);
     this.parts.renderer.schedule();

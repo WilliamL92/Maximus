@@ -101,11 +101,11 @@ export class ScrollController {
   }
 
   private stepOneLine(direction: number, now: number): void {
-    const { state, viewport, bufferLines } = this.context;
+    const { state, viewport } = this.context;
     const { anchors, geometry, lines } = state;
     const visibleCount = Math.max(1, Math.floor(viewport.clientHeight() / geometry.lineHeight));
     const maxFirstVisible = Math.max(0, lines.totalLines - visibleCount);
-    const topLine = anchors.topAnchorLine >= 0 ? anchors.topAnchorLine : state.visibleStart + bufferLines;
+    const topLine = anchors.topAnchorLine >= 0 ? anchors.topAnchorLine : state.firstVisible;
     // Pinning the top line bypasses scrollTop, which cannot express one line
     // when the scrollbar is compressed.
     anchors.topAnchorLine = Math.max(0, Math.min(maxFirstVisible, topLine + direction));

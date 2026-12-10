@@ -129,12 +129,10 @@ export class CaretController {
   }
 
   private reveal(): void {
-    const { state, viewport, bufferLines } = this.context;
-    const { geometry } = state;
+    const { state, viewport } = this.context;
+    const { geometry, firstVisible } = state;
     const line = headOf(state.caret).line;
     const visibleCount = Math.max(1, Math.floor(viewport.clientHeight() / geometry.lineHeight));
-    // visibleStart counts the buffer rows drawn above the viewport.
-    const firstVisible = state.visibleStart + bufferLines;
     let target: number | null = null;
     if (line < firstVisible) target = line * geometry.lineHeight;
     else if (line > firstVisible + visibleCount - 1) target = (line - visibleCount + 1) * geometry.lineHeight;

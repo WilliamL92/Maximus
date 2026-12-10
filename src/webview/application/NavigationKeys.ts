@@ -27,7 +27,7 @@ export class NavigationKeys {
     const { state } = this.context;
     if (!state.indexReady || inTextField) return false;
     this.scroll.noteKeyScroll();
-    if (!state.caret.head) state.caret.head = { line: state.visibleStart, col: 0 };
+    if (!state.caret.head) state.caret.head = { line: state.firstVisible, col: 0 };
     const ctrl = press.ctrlKey || press.metaKey;
     return this.move(press.key, press.shiftKey, ctrl) || this.type(press, ctrl);
   }
