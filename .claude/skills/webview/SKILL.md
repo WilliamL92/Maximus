@@ -19,11 +19,13 @@ src/webview/
 ├─ domain/        Pure state and arithmetic: ScrollGeometry (compressed
 │                 scrollbar), Frame (which lines a frame draws, and where),
 │                 ViewAnchors, LineCache, HitWindow, SearchState, Caret,
-│                 caret-moves, edit-plan, goto-input, line-html (CSV/TSV/PSV
-│                 cells), word-bounds, shortcuts, format-numbers, RequestIds
+│                 Carets, caret-moves, edit-plan, multi-edit, next-match,
+│                 goto-input, line-html (CSV/TSV/PSV cells), word-bounds,
+│                 shortcuts, format-numbers, RequestIds
 ├─ application/   Editor builds the controllers around one EditorState:
-│                 Scroll, Caret, Drag, Edit, Save, Search, SearchResults,
-│                 Replace, Goto, Keyboard, NavigationKeys; LineLoader and
+│                 Scroll, Caret, Drag, Edit (EditSender, MultiCaretEdit),
+│                 NextMatch, Save, Search, SearchResults, Replace, Goto,
+│                 Keyboard, NavigationKeys; LineLoader and
 │                 HitLoader ask the host; Renderer draws a frame;
 │                 DocumentEvents and host-events route what the host posts;
 │                 LineHighlighter; ports/ (HostPort, Scheduler, Viewport and
@@ -64,7 +66,8 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   the top or the bottom of the range, where the first or the last line
   shows.
 - **Line cache** (`LineCache`): a window of about 2000 lines, pruned at each
-  render, the caret's line kept so an edit never waits for its text.
+  render and after a save, every caret's line kept so an edit never waits
+  for its text.
 - **Hits**: the webview never holds them all. `HitLoader` asks
   `queryHitsRange` for the drawn lines (60 ms debounce); navigation is
   `queryHitNav` (`next`, `prev`, `first`, `last`, `index`).
@@ -83,9 +86,23 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
 - **Highlighting** is per line (`LineHighlighter`), never the whole file; a
   language highlight.js lacks falls back to escaped text.
 - **Caret and selection** (`Caret`): a head and an anchor, two positions
-  whatever the selection's size. `CaretOverlay` draws at most one
-  `.sel-line` per visible line and one caret, rebuilt each frame. No
-  contenteditable, no per-character state.
+  whatever the selection's size. `Carets` holds the primary caret
+  (`EditorState.caret`, the one the view follows) and those Ctrl+D added;
+  carets that meet after a move or an edit merge. A click, a jump, Select
+  All, a double click, Escape, a reload or an undo leave the primary one
+  alone. `CaretOverlay` draws, for every caret, its bar and at most one
+  `.sel-line` per visible line, rebuilt each frame. No contenteditable, no
+  per-character state.
+- **Ctrl+D** (`NextMatchController`): a lone empty caret takes its word,
+  and the next presses match whole words with their case (`wordSearch`);
+  otherwise the search bar's case and whole word toggles apply, never its
+  regex. The text is the primary selection's; the search starts after the
+  caret added last, wraps, and stops before the primary one. Cached lines
+  first (`next-match.ts`); at the first line that is not, `findNext` asks
+  the host, whose answer counts only while the carets, `rev` and
+  `editsSent` are unchanged. Keys then type at every caret
+  (`MultiCaretEdit`), sent from the bottom up, one line edit per one line
+  change; a missing line drops the key and loads it.
 - **Geometry**: the character width is measured once with an inline-block
   probe outside the flex row, the line height on a probe row (`TextGrid`).
   `PointerLocator` reads the row under the pointer (`elementFromPoint`,

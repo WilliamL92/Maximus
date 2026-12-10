@@ -3,6 +3,7 @@ import { EditLine } from "../use-cases/EditLine";
 import { EditRange } from "../use-cases/EditRange";
 import { EditReplies } from "../use-cases/EditReplies";
 import { FileAccess } from "../use-cases/FileAccess";
+import { FindNext } from "../use-cases/FindNext";
 import { KeepDocument } from "../use-cases/KeepDocument";
 import { OpenDocument } from "../use-cases/OpenDocument";
 import { OriginalLines } from "../use-cases/OriginalLines";
@@ -12,6 +13,7 @@ import { ReplaceAll } from "../use-cases/ReplaceAll";
 import { RunSearch } from "../use-cases/RunSearch";
 import { SaveDocument } from "../use-cases/SaveDocument";
 import { UndoRecorder } from "../use-cases/UndoRecorder";
+import { FakeMatchFinder } from "./fake-match-finder";
 import { FakeIndexBuilder, FakeProbe, FakeReplaceEngine, FakeSearchEngine, FakeWriter } from "./fake-ports";
 import { openSession } from "./fakes";
 
@@ -26,6 +28,7 @@ export async function wiredSession(lines: string[], fresh = false) {
     writer: new FakeWriter(file),
     replaceEngine: new FakeReplaceEngine(file),
     searchEngine: new FakeSearchEngine(file),
+    matchFinder: new FakeMatchFinder(file),
     answers: { confirm: true, sweepAgain: 0, saveFails: false },
     asked: [] as string[],
     stored: new Map<string, string>(),
@@ -62,6 +65,7 @@ export async function wiredSession(lines: string[], fresh = false) {
     replies,
     runSearch,
     queryHits: new QueryHits(session),
+    findNext: new FindNext(context, fakes.matchFinder, tools.lines),
     replaceAll: new ReplaceAll(context, { engine: fakes.replaceEngine, confirmation }, files),
     save: new SaveDocument(context, { writer: fakes.writer, probe: fakes.probe, files, replies }),
     keep: new KeepDocument(context, { backups, saveCommand, probe: fakes.probe, files, replies }),

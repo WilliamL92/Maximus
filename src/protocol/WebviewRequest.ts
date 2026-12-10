@@ -1,3 +1,6 @@
+/** Past it the host drops the request unanswered: Ctrl+D never sends one. */
+export const maxQueryLength = 64 * 1024;
+
 /** What the search bar sends: the query and its three toggles. */
 export interface SearchQuery {
   query: string;
@@ -38,6 +41,19 @@ export type WebviewRequest =
   | { type: "queryHitsRange"; requestId: number; lineFrom: number; lineTo: number }
   | { type: "queryHitNav"; requestId: number; direction: HitDirection; currentIndex: number }
   | { type: "cancelSearch" }
+  | {
+      /** Ctrl+D: the first match from `from` on, wrapping, before `until`. */
+      type: "findNext";
+      requestId: number;
+      query: string;
+      caseSensitive: boolean;
+      wholeWord: boolean;
+      fromLine: number;
+      fromCol: number;
+      untilLine: number;
+      untilCol: number;
+    }
+  | { type: "cancelFindNext" }
   | ({ type: "confirmReplaceAll" } & ReplaceQuery)
   | ({ type: "replaceAll" } & ReplaceQuery)
   | { type: "save" };

@@ -27,6 +27,7 @@ export class ViewReload {
   /** Forgets every loaded line: content or numbering changed wholesale. */
   dropLines(): void {
     this.renumber();
+    this.context.state.carets.collapse();
     this.context.state.lines.clear();
     this.parts.lines.forgetDrawn();
   }
@@ -46,14 +47,14 @@ export class ViewReload {
   }
 
   /** After a save the file holds what is shown: nothing needs redrawing. As
-   *  a net against drift, lines away from the view are forgotten and those
-   *  shown read again in the background; the answer never overwrites a
-   *  line edited meanwhile. */
+   *  a net against drift, lines away from the view are forgotten (not the
+   *  carets', so a key typed there never waits) and those shown read again
+   *  in the background; the answer never overwrites a line edited meanwhile. */
   refreshAfterSave(): void {
     const { state } = this.context;
     const low = state.visibleStart;
     const high = Math.min(state.lines.totalLines, state.visibleEnd);
-    state.lines.keepOnly(low, high);
+    state.lines.keepOnly(low, high, state.carets.lines());
     if (high > low) this.parts.lineLoader.request(low, high);
   }
 }

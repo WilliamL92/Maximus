@@ -62,6 +62,10 @@ export class FileAccess {
       job.abort.abort();
       await job.done;
     }
+    // A Ctrl+D search answers that it found nothing: it can be asked again.
+    const find = session.find;
+    find?.abort.abort();
+    await find?.done;
     await session.closeReader();
     return interrupted;
   }

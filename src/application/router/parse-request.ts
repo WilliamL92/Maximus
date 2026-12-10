@@ -1,13 +1,13 @@
-import { ReplaceQuery, SearchQuery } from "../../protocol/WebviewRequest";
+import { maxQueryLength, ReplaceQuery, SearchQuery } from "../../protocol/WebviewRequest";
 import { LineEditRequest } from "../use-cases/EditLine";
 import { RangeEditRequest } from "../use-cases/EditRange";
+import { FindNextRequest } from "../use-cases/FindNext";
 import { LineSpan } from "../use-cases/QueryHits";
 
 /** Bounds on what the webview may ask: a hostile or buggy message must not
  *  crash the host or make it allocate without limit. An edited line, or a
  *  range's replacement, holds 8 MiB at most. */
 export const maxEditLength = 8 * 1024 * 1024;
-export const maxQueryLength = 64 * 1024;
 /** The visible window and its buffer: 2 × 10 000 lines at most. */
 const maxLinesPerRequest = 1 << 16;
 
@@ -81,4 +81,14 @@ export function replaceQueryOf(message: Message): ReplaceQuery | null {
   const query = searchQueryOf(message);
   if (!query || query.query.length === 0 || !isText(message.replacement, maxQueryLength)) return null;
   return { ...query, replacement: message.replacement };
+}
+
+/** A literal on one line: never empty, never a line feed. */
+export function findNextOf(message: Message): FindNextRequest | null {
+  const { query, fromLine, fromCol, untilLine, untilCol } = message;
+  if (!isText(query, maxQueryLength) || query.length === 0 || query.includes("\n")) return null;
+  if (!isIndex(fromLine) || !isIndex(fromCol) || !isIndex(untilLine) || !isIndex(untilCol)) return null;
+  const from = { line: fromLine, col: fromCol };
+  const until = { line: untilLine, col: untilCol };
+  return { query, caseSensitive: Boolean(message.caseSensitive), wholeWord: Boolean(message.wholeWord), from, until };
 }

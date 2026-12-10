@@ -27,6 +27,23 @@ export function virtualToOrig(overlay: EditOverlay, virtualLine: number, origina
   return found;
 }
 
+/** The number shown for original line `origLine`, after the lines added and
+ *  removed before it; null once it is deleted. O(edits). */
+export function origToVirtual(overlay: EditOverlay, origLine: number): number | null {
+  if (!overlay.hasStructure()) return origLine;
+  if (overlay.isDeleted(origLine)) return null;
+  let virtual = origLine;
+  for (const key of overlay.insertionKeys()) {
+    if (key > origLine) break;
+    virtual += overlay.insertions.get(key)?.length ?? 0;
+  }
+  const { deletions } = overlay;
+  for (let range = 0; range < deletions.rangeCount && deletions.startAt(range) < origLine; range++) {
+    virtual -= Math.min(deletions.endAt(range), origLine) - deletions.startAt(range);
+  }
+  return virtual;
+}
+
 /** The text of one virtual line; `readOriginal` supplies unedited lines. */
 export async function readVirtualLine(
   overlay: EditOverlay,

@@ -69,16 +69,17 @@ describe("LineCache", () => {
     expect(cache.get(0)).toBe("a");
   });
 
-  it("keeps only the lines of a window", () => {
-    const cache = cacheOf(["a", "b", "c", "d"]);
-    cache.keepOnly(1, 3);
-    expect([0, 1, 2, 3].map((line) => cache.get(line))).toEqual([undefined, "b", "c", undefined]);
+  it("keeps only the lines of a window, and those asked for", () => {
+    const cache = cacheOf(["a", "b", "c", "d", "e"]);
+    cache.keepOnly(1, 3, new Set([4]));
+    expect([0, 1, 2, 3, 4].map((line) => cache.get(line))).toEqual([undefined, "b", "c", undefined, "e"]);
   });
 
-  it("prunes lines far from the view past 2000 lines, the caret's kept", () => {
+  it("prunes lines far from the view past 2000 lines, the carets' kept", () => {
     const cache = cacheOf(Array.from({ length: 5000 }, (_, i) => `l${i}`));
-    cache.prune(3000, 3010, 10);
+    cache.prune(3000, 3010, new Set([10, 500]));
     expect(cache.get(10)).toBe("l10");
+    expect(cache.get(500)).toBe("l500");
     expect(cache.get(1999)).toBeUndefined();
     expect(cache.get(2000)).toBe("l2000");
     expect(cache.get(4010)).toBe("l4010");
@@ -87,7 +88,7 @@ describe("LineCache", () => {
 
   it("keeps a small cache whole", () => {
     const cache = cacheOf(["a", "b"]);
-    cache.prune(1000, 1010, -1);
+    cache.prune(1000, 1010, new Set());
     expect(cache.get(0)).toBe("a");
   });
 

@@ -42,11 +42,15 @@ describe("SaveController", () => {
     expect(h.host.ofType("requestLines")).toHaveLength(1);
   });
 
-  it("keeps the lines shown after a save of the same revision, read again in the background", () => {
+  it("keeps the lines shown and the carets' after a save of the same revision, read again in the background", () => {
     const h = readyHarness(100, numberedLines(12));
     h.state.lines.set(40, "far");
+    h.state.lines.set(60, "caret");
+    h.editor.caret.place({ line: 0, col: 0 }, false);
+    h.state.carets.add({ fromLine: 60, fromCol: 0, toLine: 60, toCol: 1 });
     h.editor.receive({ type: "saved", totalLines: 100, totalBytes: 1024, rev: 0, seen: 0 });
-    expect([h.state.lines.get(3), h.state.lines.get(11), h.state.lines.get(40)]).toEqual(["line 3", "line 11", undefined]);
+    expect([3, 11, 40, 60].map((line) => h.state.lines.get(line))).toEqual(["line 3", "line 11", undefined, "caret"]);
+    expect(h.state.carets.multiple).toBe(true);
     expect(h.host.ofType("requestLines")).toEqual([{ type: "requestLines", start: 0, end: 12, requestId: 2 }]);
   });
 

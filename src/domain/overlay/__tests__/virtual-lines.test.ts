@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EditOverlay } from "../EditOverlay";
-import { applyToVirtualRange, readVirtualLine, virtualToOrig } from "../virtual-lines";
+import { applyToVirtualRange, origToVirtual, readVirtualLine, virtualToOrig } from "../virtual-lines";
 
 const file = ["l0", "l1", "l2", "l3", "l4", "l5"];
 const original = { total: file.length, read: async (line: number) => file[line] };
@@ -36,6 +36,32 @@ describe("virtualToOrig", () => {
   it("has nothing before the start or past the end", () => {
     expect(virtualToOrig(edited(), -1, file.length)).toBeNull();
     expect(virtualToOrig(edited(), 8, file.length)).toBeNull();
+  });
+});
+
+describe("origToVirtual", () => {
+  it("numbers an original line after the lines added and removed above it", () => {
+    const overlay = edited();
+    expect([0, 1, 2, 3, 4, 5].map((line) => origToVirtual(overlay, line))).toEqual([0, 3, 4, null, 5, 7]);
+  });
+
+  it("undoes virtualToOrig on every original line, across a deleted block", () => {
+    const overlay = new EditOverlay();
+    overlay.deletions.addRange(2, 5);
+    overlay.insertions.set(3, ["in the block"]);
+    overlay.insertions.set(6, ["a", "b"]);
+    overlay.changed();
+    for (let line = 0; line < 9; line++) {
+      const position = virtualToOrig(overlay, line, 8);
+      if (position && position.insertOffset === -1) expect(origToVirtual(overlay, position.origLine)).toBe(line);
+    }
+    expect(origToVirtual(overlay, 5)).toBe(3);
+  });
+
+  it("is the identity while no line was added or removed", () => {
+    const overlay = new EditOverlay();
+    overlay.setLine(4, "patched");
+    expect(origToVirtual(overlay, 4)).toBe(4);
   });
 });
 

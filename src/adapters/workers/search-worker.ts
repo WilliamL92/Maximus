@@ -1,6 +1,7 @@
 import { closeSync, openSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
-import { HitBatcher } from "./hit-batcher";
+import { HitChunk } from "../../domain/search/HitStore";
+import { FirstHit, FirstHitFound, HitBatcher } from "./hit-batcher";
 import { LiteralScanner } from "./LiteralScanner";
 import { RegexScanner } from "./RegexScanner";
 import { SearchProgress } from "./scan-range";
@@ -17,7 +18,8 @@ function post(message: SearchWorkerMessage, transfer: ArrayBuffer[] = []): void 
  *  thread does nothing else, and async reads would queue every worker of
  *  every editor behind libuv's 4 threads. */
 function search(): void {
-  const hits = new HitBatcher(job.wideLines, (batch, transfer) => post({ type: "hits", workerId: job.workerId, ...batch }, transfer));
+  const send = (batch: HitChunk, transfer: ArrayBuffer[]): void => post({ type: "hits", workerId: job.workerId, ...batch }, transfer);
+  const hits = job.first ? new FirstHit(job.first, job.wideLines, send) : new HitBatcher(job.wideLines, send);
   const progress = new SearchProgress((bytesProcessed) => post({ type: "progress", bytesProcessed }));
   const descriptor = openSync(job.filePath, "r");
   try {
@@ -25,6 +27,8 @@ function search(): void {
       ? new RegexScanner({ source: job.regexSource ?? "", flags: job.regexFlags ?? "" }, hits)
       : new LiteralScanner(job, hits);
     scanner.scan(descriptor, job, progress);
+  } catch (error) {
+    if (!(error instanceof FirstHitFound)) throw error;
   } finally {
     closeSync(descriptor);
   }

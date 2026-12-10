@@ -10,6 +10,13 @@ describe("shortcutOf", () => {
     expect(shortcutOf("G", true, true)).toBe("goto");
     expect(shortcutOf("s", true, false)).toBe("save");
     expect(shortcutOf("A", true, false)).toBe("selectAll");
+    expect(shortcutOf("d", true, false)).toBe("addNextMatch");
+    expect(shortcutOf("D", true, false)).toBe("addNextMatch");
+  });
+
+  it("leaves Ctrl+Shift+D to VS Code, whatever the letter's case", () => {
+    expect(shortcutOf("D", true, true)).toBeNull();
+    expect(shortcutOf("d", true, true)).toBeNull();
   });
 
   it("ignores keys without Ctrl and others", () => {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AbortFlag } from "../../../domain/cancel/AbortFlag";
+import { maxQueryLength } from "../../../protocol/WebviewRequest";
 import { eventsOf } from "../../__tests__/fakes";
 import { wiredSession } from "../../__tests__/wired-session";
-import { maxEditLength, maxQueryLength } from "../parse-request";
+import { maxEditLength } from "../parse-request";
 
 const query = { query: "a", isRegex: false, caseSensitive: false, wholeWord: false };
 
@@ -93,5 +94,25 @@ describe("WebviewRouter", () => {
     const harness = await wiredSession(["a"]);
     await harness.router.dispatch({ type: "save" });
     expect(harness.saveRuns).toEqual([1]);
+  });
+
+  it("starts and stops Ctrl+D searches, and drops malformed ones", async () => {
+    const { router, session, posted, matchFinder } = await wiredSession(["a b", "b"]);
+    const find = { type: "findNext", query: "b", caseSensitive: 1, wholeWord: 0, fromLine: 0, fromCol: 3, untilLine: 0, untilCol: 2 };
+    for (const bad of [{ query: "" }, { query: "a\nb" }, { fromLine: -1 }, { untilCol: 0.5 }, { requestId: "1" }]) {
+      await router.dispatch({ ...find, requestId: 1, ...bad });
+    }
+    expect(session.find).toBeUndefined();
+    matchFinder.hold = new Promise(() => undefined);
+    await router.dispatch({ ...find, requestId: 2 });
+    await router.dispatch({ type: "cancelFindNext" });
+    await session.find?.done;
+    matchFinder.hold = undefined;
+    await router.dispatch({ ...find, requestId: 3 });
+    await session.find?.done;
+    expect(eventsOf(posted, "nextMatch")).toEqual([
+      { type: "nextMatch", requestId: 2, match: null },
+      { type: "nextMatch", requestId: 3, match: { line: 1, col: 0, length: 1 } },
+    ]);
   });
 });

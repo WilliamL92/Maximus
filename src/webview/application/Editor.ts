@@ -4,6 +4,7 @@ import { CaretController } from "./CaretController";
 import { DocumentEvents } from "./DocumentEvents";
 import { DragController } from "./DragController";
 import { EditController } from "./EditController";
+import { EditSender } from "./EditSender";
 import { EditorContext } from "./EditorContext";
 import { EditorState } from "./EditorState";
 import { GotoController } from "./GotoController";
@@ -12,7 +13,9 @@ import { HostEventHandlers, routeHostEvent } from "./host-events";
 import { KeyboardController } from "./KeyboardController";
 import { LineHighlighter } from "./LineHighlighter";
 import { LineLoader } from "./LineLoader";
+import { MultiCaretEdit } from "./MultiCaretEdit";
 import { NavigationKeys } from "./NavigationKeys";
+import { NextMatchController } from "./NextMatchController";
 import { GotoView } from "./ports/GotoView";
 import { HostPort } from "./ports/HostPort";
 import { LinesView } from "./ports/LinesView";
@@ -71,7 +74,10 @@ export class Editor {
     const reload = new ViewReload(context, { lines: ports.lines, scroll, lineLoader });
     const save = new SaveController(context, { status: ports.status, renderer, reload, caret });
     const search = new SearchController(context, ports.search, renderer);
-    const edit = new EditController(context, { lineLoader, caret, save, scroll, renderer, reload });
+    const sender = new EditSender(context, { save, scroll, reload });
+    const multi = new MultiCaretEdit(context, { sender, lineLoader, renderer });
+    const edit = new EditController(context, { lineLoader, caret, sender, multi, renderer });
+    const nextMatch = new NextMatchController(context, { view: ports.search, scroll, renderer });
     const goto = new GotoController(context, ports.goto, scroll, caret);
     const replaceParts = { view: ports.replace, searchView: ports.search, status: ports.status };
     const replace = new ReplaceController(context, { ...replaceParts, search, save, renderer, reload, caret });
@@ -86,7 +92,7 @@ export class Editor {
     this.search = search;
     this.replace = replace;
     this.goto = goto;
-    this.keyboard = new KeyboardController({ search, goto, save, caret, navigation });
+    this.keyboard = new KeyboardController({ search, goto, save, caret, navigation, nextMatch });
     this.handlers = {
       indexing: (event) => document.onIndexing(event),
       ready: (event) => document.onReady(event),
@@ -105,6 +111,7 @@ export class Editor {
       searchDone: (event) => results.onDone(event),
       hitsRange: (event) => results.onHitsRange(event),
       hitNav: (event) => results.onHitNav(event),
+      nextMatch: (event) => nextMatch.onAnswer(event),
       replaceProgress: (event) => replace.onProgress(event),
       replaceDone: (event) => replace.onDone(event),
       replaceError: (event) => replace.onError(event),

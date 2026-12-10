@@ -12,6 +12,7 @@ VS Code refuses to open files larger than ~50 MB. Maximus removes this limit ent
 - **Full editing.** Click anywhere to type. Insert and delete lines, paste multi-line text, undo/redo. Edits are stored in memory and only touch the disk when you save.
 - **Smart save.** If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite.
 - **Go to Line** (`Ctrl+G`). Jump to any line/column instantly, even in a 40-million-line file.
+- **Multiple cursors** (`Ctrl+D`). Select a word, then add its next occurrences one by one, even far away in the file, and type at all of them at once.
 - **Syntax highlighting.** 35+ languages highlighted on visible lines only, with no overhead.
 - **Works everywhere.** Linux, macOS, Windows. No native dependencies.
 - **Speaks your language.** The editor follows VS Code's display language: English, French, German, Spanish, Japanese or Simplified Chinese.
@@ -34,6 +35,8 @@ Maximus never replaces your default editor. It's always available via "Open With
 | `Ctrl+S` | Save |
 | `Ctrl+A` | Select all |
 | `Double-click` | Select word |
+| `Ctrl+D` | Select the word, then add its next occurrence |
+| `Escape` | Back to a single cursor |
 | `Shift+Click` / `Shift+Arrows` | Extend selection |
 
 ## Configuration

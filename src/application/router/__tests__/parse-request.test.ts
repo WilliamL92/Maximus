@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { maxQueryLength } from "../../../protocol/WebviewRequest";
 import * as parse from "../parse-request";
 
 const message = (fields: Record<string, unknown>): parse.Message => ({ type: "test", ...fields });
@@ -74,7 +75,7 @@ describe("message fields", () => {
       caseSensitive: false,
       wholeWord: true,
     });
-    expect(parse.searchQueryOf(message({ query: "x".repeat(parse.maxQueryLength + 1) }))).toBeNull();
+    expect(parse.searchQueryOf(message({ query: "x".repeat(maxQueryLength + 1) }))).toBeNull();
   });
 
   it("reads a replacement next to its query", () => {
@@ -88,5 +89,17 @@ describe("message fields", () => {
     expect(parse.replaceQueryOf(message({ query: "x" }))).toBeNull();
     expect(parse.replaceQueryOf(message({ replacement: "y" }))).toBeNull();
     expect(parse.replaceQueryOf(message({ query: "", replacement: "y" }))).toBeNull();
+  });
+
+  it("reads a Ctrl+D search: one line of text, from and until where", () => {
+    const find = { query: "ab", caseSensitive: 1, wholeWord: "", fromLine: 2, fromCol: 5, untilLine: 0, untilCol: 0 };
+    expect(parse.findNextOf(message(find))).toEqual({ query: "ab", caseSensitive: true, wholeWord: false, from: { line: 2, col: 5 }, until: { line: 0, col: 0 } });
+    expect(parse.findNextOf(message({ ...find, query: "" }))).toBeNull();
+    expect(parse.findNextOf(message({ ...find, query: "a\nb" }))).toBeNull();
+    expect(parse.findNextOf(message({ ...find, query: "x".repeat(maxQueryLength + 1) }))).toBeNull();
+    for (const field of ["fromLine", "fromCol", "untilLine", "untilCol"]) {
+      expect(parse.findNextOf(message({ ...find, [field]: -1 }))).toBeNull();
+      expect(parse.findNextOf(message({ ...find, [field]: "1" }))).toBeNull();
+    }
   });
 });

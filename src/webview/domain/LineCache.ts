@@ -79,19 +79,19 @@ export class LineCache {
     this.inFlight.clear();
   }
 
-  /** Forgets every line outside [start, end). */
-  keepOnly(start: number, end: number): void {
-    for (const line of this.lines.keys()) if (line < start || line >= end) this.lines.delete(line);
+  /** Forgets every line outside [start, end), but those in `keep`. */
+  keepOnly(start: number, end: number, keep: ReadonlySet<number>): void {
+    for (const line of this.lines.keys()) if (!keep.has(line) && (line < start || line >= end)) this.lines.delete(line);
   }
 
   /** Drops the lines far from [start, end) once past `keepLines`, except
-   *  `keepLine`: the caret's, so an edit there never waits for its text. */
-  prune(start: number, end: number, keepLine: number): void {
+   *  `keep`: the carets', so an edit there never waits for its text. */
+  prune(start: number, end: number, keep: ReadonlySet<number>): void {
     if (this.lines.size <= keepLines) return;
     const low = Math.max(0, start - keepLines / 2);
     const high = end + keepLines / 2;
     for (const line of this.lines.keys()) {
-      if (line !== keepLine && (line < low || line > high)) this.lines.delete(line);
+      if (!keep.has(line) && (line < low || line > high)) this.lines.delete(line);
     }
   }
 

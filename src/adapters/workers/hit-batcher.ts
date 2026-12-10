@@ -42,3 +42,24 @@ export class HitBatcher {
     return this.wideLines ? new Float64Array(batchSize) : new Uint32Array(batchSize);
   }
 }
+
+/** Thrown once the hit sought is sent: the scan unwinds at once. */
+export class FirstHitFound extends Error {}
+
+/** Keeps only the first hit at or after `from`, and sends it at once. */
+export class FirstHit extends HitBatcher {
+  constructor(
+    private readonly from: { line: number; col: number },
+    wideLines: boolean,
+    send: (batch: HitChunk, transfer: ArrayBuffer[]) => void,
+  ) {
+    super(wideLines, send);
+  }
+
+  override emit(line: number, column: number, length: number): void {
+    if (line < this.from.line || (line === this.from.line && column < this.from.col)) return;
+    super.emit(line, column, length);
+    this.flush();
+    throw new FirstHitFound();
+  }
+}

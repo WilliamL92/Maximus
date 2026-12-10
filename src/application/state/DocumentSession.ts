@@ -11,6 +11,12 @@ import { FileGate } from "./FileGate";
 import { SearchJob } from "./SearchJob";
 import { TaskQueue } from "./TaskQueue";
 
+/** Ctrl+D searching the file past the lines the webview holds. */
+export interface FindJob {
+  readonly abort: AbortFlag;
+  done: Promise<void>;
+}
+
 /** One open file: its index, its unsaved edits, the last search, and the
  *  webview showing it, if any. */
 export class DocumentSession {
@@ -23,6 +29,7 @@ export class DocumentSession {
   reader?: LineReader;
   hits?: HitStore;
   search?: SearchJob;
+  find?: FindJob;
   channel?: WebviewChannel;
   disposed = false;
   /** The file the index describes; out of date while `identityJob` runs. */
@@ -105,6 +112,7 @@ export class DocumentSession {
     this.disposed = true;
     this.lifetime.abort();
     this.cancelSearch();
+    this.find?.abort.abort();
     this.hits = undefined;
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.reader?.close().catch(() => undefined);

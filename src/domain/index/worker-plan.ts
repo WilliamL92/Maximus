@@ -38,14 +38,15 @@ export function splitBytes(size: number, count: number): ByteRange[] {
   return ranges;
 }
 
-/** Up to `count` ranges of about the same number of bytes, each starting
- *  on an index anchor: the first byte of a line whose number is known, so
- *  no worker has to scan for it. */
-export function splitByAnchors(index: SparseLineIndex, size: number, count: number): LineRange[] {
+/** Up to `count` ranges of about the same number of bytes from anchor
+ *  `first` to byte `size`, each starting on an index anchor: the first byte
+ *  of a line whose number is known, so no worker has to scan for it. */
+export function splitByAnchors(index: SparseLineIndex, size: number, count: number, first = 0): LineRange[] {
   const { anchorLines, anchorOffsets } = index;
-  const cuts = [0];
+  const start = anchorOffsets[first];
+  const cuts = [first];
   for (let i = 1; i < count && anchorOffsets.length > 1; i++) {
-    const anchor = index.anchorIndexForOffset(Math.floor((size / count) * i));
+    const anchor = index.anchorIndexForOffset(start + Math.floor(((size - start) / count) * i));
     if (anchor > cuts[cuts.length - 1] && anchorOffsets[anchor] < size) cuts.push(anchor);
   }
   const ranges: LineRange[] = [];

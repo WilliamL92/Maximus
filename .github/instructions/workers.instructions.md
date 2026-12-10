@@ -28,6 +28,11 @@ description: "Rules specific to worker_threads (CPU-bound, isolated)"
   `Float64Array` past 4 billion lines; columns `Uint32Array`; lengths
   `Uint16Array`), appended to `HitStore` as they come, until the hit limit
   (`hit-limit.ts`) stops the search.
+- **First hit mode** (`SearchJob.first`, for Ctrl+D): `FirstHit` skips the
+  hits before `first`, sends the first one at once and throws
+  `FirstHitFound`, which the worker catches to post `done`. The host
+  (`WorkerMatchFinder`) reads the first 16 MB with one worker, then shares
+  the rest as a search does and keeps the first hit of the earliest range.
 - **Range boundaries** come from the host, aligned on line starts by the
   sparse index. Do not re-align.
 - **Counting `\n`**: `countNewlines` (`bytes/newline-scan.ts`, four bytes per

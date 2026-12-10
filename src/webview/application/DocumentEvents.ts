@@ -94,6 +94,8 @@ export class DocumentEvents {
   onInvalidate(event: HostEventOf<"invalidate">): void {
     const { state } = this.context;
     state.sync.adopt(event.rev);
+    // The carets Ctrl+D added may stand on text the undo changed.
+    state.carets.collapse();
     if (state.sync.sawAll(event.seen)) {
       state.lines.invalidate(event.line);
       this.parts.reload.touch(event.line);

@@ -26,13 +26,19 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   bottom is `endSnapPx()`, never a constant.
 - **Anchors** (`ViewAnchors`): `anchorLine` centers a line, `topAnchorLine`
   pins the first one; `programmaticScroll` tells our scroll from the user's.
-- **Line cache** (`LineCache`): about 2000 lines, pruned each render, the
-  caret's line kept.
+- **Line cache** (`LineCache`): about 2000 lines, pruned each render and
+  after a save, every caret's line kept.
 - Search field: 250 ms typing pause, Enter at once.
 - Highlighting per line only (`LineHighlighter`).
-- **Caret and selection**: a head and an anchor (`Caret`); `CaretOverlay`
-  draws at most one `.sel-line` per visible line and one caret per frame. No
-  contenteditable, no per-character state.
+- **Caret and selection**: a head and an anchor (`Caret`); `Carets` holds the
+  primary one and those Ctrl+D added, merged when they meet; a click, a
+  jump, Select All, a double click, Escape, a reload or an undo keep the
+  primary alone. `CaretOverlay` draws each caret's bar and at most one
+  `.sel-line` per visible line. No contenteditable, no per-character state.
+- **Ctrl+D** (`NextMatchController`): cached lines first, then `findNext`
+  from the first line not cached; an answer counts only while the carets,
+  `rev` and `editsSent` are unchanged. Keys type at every caret, bottom up
+  (`MultiCaretEdit`).
 - **Geometry**: character width from an inline-block probe outside the flex
   row, measured once (`TextGrid`); `PointerLocator` reads the row's
   `data-line` under the pointer, never `y / lineHeight`, and counts columns

@@ -94,6 +94,15 @@ it shows (at most 50,000 hits a query) and `queryHitNav` (`first`, `last`,
 `next`, `prev`, `index`) to move between them. A search runs on the file on
 disk, not on unsaved edits.
 
+`FindNext` answers Ctrl+D past the lines the webview holds (`findNext`,
+`cancelFindNext`, answered by `nextMatch`): `WorkerMatchFinder` runs the
+search workers in their first hit mode, then each hit is checked on its
+line as edited (`origToVirtual`, the patch or the disk line), so a deleted
+or changed line never yields a match. One at a time; a new one stops the
+one before. It never waits in the queue, and its waits for the edits and
+the gate end on abort: `FileAccess.release`, called from a queued save,
+awaits it.
+
 ## Saving
 
 `SaveDocument` runs in the queue:

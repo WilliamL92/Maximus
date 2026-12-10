@@ -15,3 +15,8 @@ export interface TextRange {
 export interface RangeEdit extends TextRange {
   readonly replacement: string;
 }
+
+/** Below zero when `a` comes first, zero when both are the same spot. */
+export function comparePositions(a: TextPosition, b: TextPosition): number {
+  return a.line !== b.line ? a.line - b.line : a.col - b.col;
+}

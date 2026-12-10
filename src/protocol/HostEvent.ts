@@ -41,6 +41,8 @@ export type HostEvent =
   | { type: "searchDone"; requestId: number; totalHits: number; truncated?: boolean }
   | { type: "hitsRange"; requestId: number; lineFrom?: number; lineTo?: number; hits: HitView[] }
   | { type: "hitNav"; requestId: number; hit: HitView | null; total: number; truncated?: boolean }
+  /** The answer to `findNext`; null when there is no other match. */
+  | { type: "nextMatch"; requestId: number; match: { line: number; col: number; length: number } | null }
   | { type: "replaceCancelled" }
   | { type: "replaceProgress"; bytesProcessed: number; totalBytes: number; replacements: number }
   | ({ type: "replaceDone"; replacements: number; totalLines: number; totalBytes: number } & Revision)

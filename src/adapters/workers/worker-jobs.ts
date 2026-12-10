@@ -23,6 +23,8 @@ export interface SearchJob extends ByteSegment {
   regexFlags?: string;
   /** Line numbers may not fit in 32 bits: more than 4 billion lines. */
   wideLines: boolean;
+  /** Ctrl+D: only the first hit at or after this point, sent at once. */
+  first?: { line: number; col: number };
 }
 
 export type IndexWorkerMessage =

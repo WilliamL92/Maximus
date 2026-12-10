@@ -20,6 +20,10 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+- **Ctrl+D selects the next occurrence, as in VS Code.** The first press
+  selects the word under the cursor, each press after it adds the next
+  place where it appears, even far away in a huge file. What you type then
+  goes to every selection at once, and Escape goes back to a single cursor.
 - **Maximus speaks your language.** The editor, its messages and its
   settings follow the display language of VS Code: English, French, German,
   Spanish, Japanese or Simplified Chinese. A few status messages now read

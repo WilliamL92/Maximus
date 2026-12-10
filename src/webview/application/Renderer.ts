@@ -32,7 +32,7 @@ export class Renderer {
 
   render(): void {
     const { state } = this.context;
-    const { lines, anchors, caret } = state;
+    const { lines, anchors } = state;
     if (!lines.totalLines) {
       this.view.clear();
       return;
@@ -47,7 +47,7 @@ export class Renderer {
     this.view.draw(frame.start, frame.end);
     this.view.place(frame.offset(this.sample, anchors, lines.totalLines, this.readScrollTop), state.geometry.spacerPx);
     this.view.drawCaret(frame.start, frame.end);
-    lines.prune(frame.start, frame.end, caret.head ? caret.head.line : -1);
+    lines.prune(frame.start, frame.end, state.carets.lines());
   }
 
   private sampleViewport(): void {

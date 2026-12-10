@@ -1,4 +1,5 @@
 import { Caret } from "../domain/Caret";
+import { Carets } from "../domain/Carets";
 import { LineCache } from "../domain/LineCache";
 import { RequestIds } from "../domain/RequestIds";
 import { ScrollGeometry } from "../domain/ScrollGeometry";
@@ -15,7 +16,9 @@ export class EditorState {
   visibleStart = 0;
   visibleEnd = 0;
   readonly lines = new LineCache();
+  /** The primary caret; `carets` holds it and those Ctrl+D added. */
   readonly caret = new Caret();
+  readonly carets = new Carets(this.caret);
   readonly search = new SearchState();
   readonly geometry = new ScrollGeometry();
   readonly anchors = new ViewAnchors();

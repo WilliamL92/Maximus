@@ -7,6 +7,7 @@ import { EditorContext } from "../application/use-cases/EditorContext";
 import { EditRange } from "../application/use-cases/EditRange";
 import { EditReplies } from "../application/use-cases/EditReplies";
 import { FileAccess } from "../application/use-cases/FileAccess";
+import { FindNext } from "../application/use-cases/FindNext";
 import { KeepDocument } from "../application/use-cases/KeepDocument";
 import { OpenDocument } from "../application/use-cases/OpenDocument";
 import { OriginalLines } from "../application/use-cases/OriginalLines";
@@ -46,6 +47,7 @@ export function buildUseCases(context: EditorContext, ports: HostPorts): Documen
     replies,
     runSearch,
     queryHits: new QueryHits(session),
+    findNext: new FindNext(context, ports.matchFinder, tools.lines),
     replaceAll: new ReplaceAll(context, { engine: ports.replaceEngine, confirmation: ports.confirmation }, files),
     save: new SaveDocument(context, { writer: ports.overlayWriter, probe, files, replies }),
     keep: new KeepDocument(context, { backups, saveCommand, probe, files, replies }),

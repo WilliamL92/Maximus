@@ -73,4 +73,15 @@ describe("splitByAnchors", () => {
     expect(splitByAnchors(small, 100, 2)).toEqual([{ startByte: 0, endByte: 100, startLine: 0, endLine: 101 }]);
     expect(splitByAnchors(small, 0, 1)).toEqual([]);
   });
+
+  it("starts from a given anchor and shares only what lies past it", () => {
+    expect(splitByAnchors(index, 450, 2, 2)).toEqual([
+      { startByte: 200, endByte: 300, startLine: 32, endLine: 48 },
+      { startByte: 300, endByte: 450, startLine: 48, endLine: 199 },
+    ]);
+    expect(splitByAnchors(index, 300, 3, 1)).toEqual([
+      { startByte: 100, endByte: 200, startLine: 16, endLine: 32 },
+      { startByte: 200, endByte: 300, startLine: 32, endLine: 133 },
+    ]);
+  });
 });

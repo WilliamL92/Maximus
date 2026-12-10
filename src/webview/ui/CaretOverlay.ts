@@ -1,8 +1,8 @@
 import { EditorState } from "../application/EditorState";
 import { TextGrid } from "./TextGrid";
 
-/** The caret bar and one rectangle per selected line, drawn over the rows
- *  inside #rendered so they move with its transform. */
+/** A bar per caret and a rectangle per line each selection covers, drawn
+ *  over the rows inside #rendered so they move with its transform. */
 export class CaretOverlay {
   /** Rows by line: their offsetTop is rounded by the browser, where
    *  `line * lineHeight` drifts with a fractional height. */
@@ -19,25 +19,25 @@ export class CaretOverlay {
 
   draw(start: number, end: number): void {
     for (const element of this.rendered.querySelectorAll(".caret, .sel-line")) element.remove();
-    const { caret, lines } = this.state;
-    const head = caret.head;
-    if (!head) return;
+    const { carets, lines } = this.state;
+    if (!carets.primary.head) return;
     this.left = this.grid.contentLeft();
     this.start = start;
     this.indexRows();
-    if (caret.anchor) {
-      this.selection = document.createDocumentFragment();
-      caret.forEachSelectedSpan(start, end, lines, this.drawSpan);
-      this.rendered.appendChild(this.selection);
-      this.selection = null;
+    const drawn = document.createDocumentFragment();
+    this.selection = drawn;
+    for (const caret of carets.all()) if (caret.anchor) caret.forEachSelectedSpan(start, end, lines, this.drawSpan);
+    this.selection = null;
+    for (const { head } of carets.all()) {
+      if (!head || head.line < start || head.line >= end) continue;
+      const bar = document.createElement("div");
+      bar.className = "caret";
+      bar.style.left = `${this.left + head.col * this.grid.charWidth}px`;
+      bar.style.top = `${this.topOf(head.line)}px`;
+      bar.style.height = `${this.heightOf(head.line)}px`;
+      drawn.appendChild(bar);
     }
-    if (head.line < start || head.line >= end) return;
-    const bar = document.createElement("div");
-    bar.className = "caret";
-    bar.style.left = `${this.left + head.col * this.grid.charWidth}px`;
-    bar.style.top = `${this.topOf(head.line)}px`;
-    bar.style.height = `${this.heightOf(head.line)}px`;
-    this.rendered.appendChild(bar);
+    this.rendered.appendChild(drawn);
   }
 
   private readonly drawSpan = (line: number, fromCol: number, toCol: number): void => {

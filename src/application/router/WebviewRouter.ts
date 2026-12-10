@@ -2,6 +2,7 @@ import { describe, EditorContext } from "../use-cases/EditorContext";
 import { EditLine } from "../use-cases/EditLine";
 import { EditRange } from "../use-cases/EditRange";
 import { EditReplies } from "../use-cases/EditReplies";
+import { FindNext } from "../use-cases/FindNext";
 import { KeepDocument } from "../use-cases/KeepDocument";
 import { QueryHits } from "../use-cases/QueryHits";
 import { ReadLines } from "../use-cases/ReadLines";
@@ -16,6 +17,7 @@ export interface RouterUseCases {
   replies: EditReplies;
   runSearch: RunSearch;
   queryHits: QueryHits;
+  findNext: FindNext;
   replaceAll: ReplaceAll;
   keep: KeepDocument;
 }
@@ -32,7 +34,7 @@ export class WebviewRouter {
     private readonly context: EditorContext,
     private readonly useCases: RouterUseCases,
   ) {
-    const { readLines, editLine, editRange, runSearch, queryHits, replaceAll, keep } = useCases;
+    const { readLines, editLine, editRange, runSearch, queryHits, findNext, replaceAll, keep } = useCases;
     this.handlers = new Map<string, Handler>(Object.entries({
       requestLines: (message) => {
         const window = parse.lineWindowOf(message);
@@ -52,6 +54,11 @@ export class WebviewRouter {
         if (parse.isRequestId(requestId)) queryHits.navigate(requestId, direction, Number.isSafeInteger(currentIndex) ? (currentIndex as number) : -1);
       },
       cancelSearch: () => context.session.cancelSearch(),
+      findNext: (message) => {
+        const request = parse.findNextOf(message);
+        if (request && parse.isRequestId(message.requestId)) findNext.start(request, message.requestId);
+      },
+      cancelFindNext: () => findNext.cancel(),
       confirmReplaceAll: (message) => replaceAll.confirmThenRun(parse.replaceQueryOf(message), "confirmReplaceAll"),
       replaceAll: (message) => replaceAll.confirmThenRun(parse.replaceQueryOf(message), "replaceAll"),
       save: () => keep.requestSave(),
