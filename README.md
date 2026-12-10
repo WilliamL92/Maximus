@@ -9,10 +9,10 @@ VS Code refuses to open files larger than ~50 MB. Maximus removes this limit ent
 - **Instant open.** A 2 GB file opens in ~3 seconds. No waiting, no memory spike.
 - **Full-text search.** Find any needle across the entire file in seconds, with regex, case-sensitivity and whole-word options.
 - **Find & Replace.** Replace all occurrences across the file with live progress.
-- **Full editing.** Click anywhere to type. Insert and delete lines, paste multi-line text, undo/redo. Edits are stored in memory and only touch the disk when you save.
+- **Full editing.** Click anywhere to type. Insert and delete lines, undo/redo. Edits are stored in memory and only touch the disk when you save.
 - **Smart save.** If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite.
 - **Go to Line** (`Ctrl+G`). Jump to any line/column instantly, even in a 40-million-line file.
-- **Multiple cursors** (`Ctrl+D`). Select a word, then add its next occurrences one by one, even far away in the file, and type at all of them at once.
+- **Multiple cursors** (`Ctrl+D`). Double-click a word or press `Ctrl+D`, then add its next occurrences one by one, even far away in the file, and type at all of them at once.
 - **Syntax highlighting.** 35+ languages highlighted on visible lines only, with no overhead.
 - **Works everywhere.** Linux, macOS, Windows. No native dependencies.
 - **Speaks your language.** The editor follows VS Code's display language: English, French, German, Spanish, Japanese or Simplified Chinese.
@@ -25,6 +25,13 @@ VS Code refuses to open files larger than ~50 MB. Maximus removes this limit ent
 
 Maximus never replaces your default editor. It's always available via "Open With..." for any file.
 
+## Selecting and editing
+
+- **Select with the mouse.** Click to place the cursor, drag or `Shift+Click` to select, double-click to select a word. `Ctrl+A` selects the whole file.
+- **Edit as in any editor.** Type, `Backspace`, `Delete`, `Enter` and `Tab` work as usual. Changes stay in memory until you save with `Ctrl+S`, and VS Code's undo and redo take them back.
+- **Select the next occurrence** with `Ctrl+D`, as in VS Code. With nothing selected, the first press selects the word under the cursor. Each press then adds the next place where the selected text appears, even far away in the file, going on from the top after the end, until every occurrence is selected. A word that `Ctrl+D` picked itself only matches whole words with the same case; text you selected yourself follows the search bar's **Aa** (match case) and **⟦W⟧** (whole word) options.
+- **Type at every cursor.** Once `Ctrl+D` has added cursors, what you type, `Backspace`, `Delete`, `Enter`, `Tab`, the arrows, `Home` and `End` act at all of them. `Escape` or a click goes back to a single cursor.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -36,8 +43,11 @@ Maximus never replaces your default editor. It's always available via "Open With
 | `Ctrl+A` | Select all |
 | `Double-click` | Select word |
 | `Ctrl+D` | Select the word, then add its next occurrence |
-| `Escape` | Back to a single cursor |
+| `Escape` | Close the open bar, or go back to a single cursor |
 | `Shift+Click` / `Shift+Arrows` | Extend selection |
+| `Ctrl+Home` / `Ctrl+End` | Go to the start / end of the file |
+
+On macOS, use `Cmd` instead of `Ctrl`.
 
 ## Configuration
 
@@ -58,6 +68,10 @@ Any file without a recognized extension is displayed as plain text with no perfo
 
 - Encoding: UTF-8 only (for now)
 - Very long lines (> 64 KB) are visually truncated; they can be replaced or deleted as a whole, but not edited in place
+- Copy, cut and paste do not work in the editor yet
+- Search, and `Ctrl+D` beyond the lines on screen, read the file as last saved: save first to find text you have just typed
+- `Ctrl+D` works on a selection within a single line
+- With several cursors, undo takes back the change at each cursor one at a time, and goes back to a single cursor
 
 ## Install
 
