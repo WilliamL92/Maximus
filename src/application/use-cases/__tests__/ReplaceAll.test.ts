@@ -73,4 +73,11 @@ describe("ReplaceAll", () => {
     ]);
     expect([file.lines, session.gate.closed, session.reader?.closed, file.opened]).toEqual([["foo"], false, false, 2]);
   });
+
+  it("lets go of the file when the document closes while it reopens", async () => {
+    const { session, file, useCases } = await wiredSession(["foo"]);
+    file.onOpen = () => session.dispose();
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    expect([file.lines, session.reader, file.opened, file.closed]).toEqual([["baz"], undefined, 2, 2]);
+  });
 });

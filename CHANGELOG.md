@@ -60,3 +60,6 @@ each GitHub Release carries the section of its version.
   out of the new copy.
 - **The file stays readable when a save fails.** Its lines no longer stop
   loading, so you can try again.
+- **Closing a file lets go of it.** A file closed right after a Replace All,
+  or while it was still opening, could stay in use in the background: on
+  Windows, saving it again could then fail with a permission error.

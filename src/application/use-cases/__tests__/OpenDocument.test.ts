@@ -46,6 +46,13 @@ describe("OpenDocument", () => {
     expect(last(posted)).toEqual({ type: "error", message: "Open failed: EACCES: permission denied" });
   });
 
+  it("lets go of the file when the document closes while it opens", async () => {
+    const { session, file, posted, useCases } = await wiredSession(["a"], true);
+    file.onOpen = () => session.dispose();
+    await useCases.open.execute(Promise.resolve());
+    expect([session.reader, file.opened, file.closed, eventsOf(posted, "ready")]).toEqual([undefined, 1, 1, []]);
+  });
+
   it("sweeps leftovers of an interrupted save again later, until closed", async () => {
     const { session, answers, useCases } = await wiredSession(["a"], true);
     let sweeps = 0;

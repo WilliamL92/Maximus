@@ -72,8 +72,15 @@ export class DocumentSession {
     return this.overlay.virtualLineCount(this.originalTotal());
   }
 
+  /** Closes a reader whose open ends after `dispose`: nothing else would. */
   async openReader(): Promise<void> {
-    this.reader = await this.readers.open(this.filePath, this.index);
+    if (this.disposed) return;
+    const reader = await this.readers.open(this.filePath, this.index);
+    if (!this.disposed) {
+      this.reader = reader;
+      return;
+    }
+    await reader.close().catch(() => undefined);
   }
 
   /** The reader must be closed before the file is renamed over (Windows). */

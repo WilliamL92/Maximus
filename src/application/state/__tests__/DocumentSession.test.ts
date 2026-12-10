@@ -40,6 +40,14 @@ describe("DocumentSession", () => {
     expect(file.closed).toBe(1);
   });
 
+  it("keeps no reader once the document closed, even one still opening", async () => {
+    const { session, file } = await openSession(["a"], true);
+    file.onOpen = () => session.dispose();
+    await session.openReader();
+    await session.openReader();
+    expect([session.reader, file.opened, file.closed]).toEqual([undefined, 1, 1]);
+  });
+
   it("stops everything once, and lets waiting reads go, on dispose", async () => {
     const { session, file } = await openSession(["a"]);
     const abort = new AbortFlag();

@@ -15,6 +15,8 @@ export class MemoryFile implements LineReaderFactory {
   failClose = false;
   maxLine = Infinity;
   mtimeMs = 1000;
+  /** Runs when an open starts, before it resolves. */
+  onOpen?: () => void;
 
   constructor(public lines: string[]) {}
 
@@ -28,6 +30,7 @@ export class MemoryFile implements LineReaderFactory {
   }
 
   async open(): Promise<LineReader> {
+    this.onOpen?.();
     if (this.failOpen) throw new Error("cannot open");
     this.opened++;
     let closed = false;

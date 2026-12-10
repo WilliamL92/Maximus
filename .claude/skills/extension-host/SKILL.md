@@ -26,7 +26,9 @@ file. Line reads wait for the edits queued before them (`editsApplied`),
 never behind a long task. Around a rename the `FileGate` closes:
 `FileAccess.release` gives back every handle on the file (reader, search
 workers) and `reacquire` reopens them once the index matches the new file;
-a search cut short starts over under the same request id.
+a search cut short starts over under the same request id. A reader whose
+open ends after the document closed is closed at once: a closed document
+holds no handle on its file.
 
 ## Opening
 
