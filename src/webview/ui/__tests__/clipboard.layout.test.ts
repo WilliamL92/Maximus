@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { HostEvent } from "../../../protocol/HostEvent";
-import { atRest, Scene, showEditor } from "../../../test/layout/scene";
+import { atRest, progressGone, Scene, showEditor } from "../../../test/layout/scene";
 import { byId, within } from "../dom";
 
 // Copy, cut and paste in a real Chromium, with the keys a user presses: the
@@ -28,7 +28,7 @@ async function openFile(): Promise<Scene> {
   await atRest();
   const { requestId, start, end } = scene.posted("requestLines");
   scene.receive({ type: "lines", requestId, start, lines: text.slice(start, end), totalLines: text.length });
-  await atRest();
+  await progressGone();
   return scene;
 }
 

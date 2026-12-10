@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { HostEvent } from "../../../protocol/HostEvent";
-import { atRest, showEditor } from "../../../test/layout/scene";
+import { atRest, progressGone, showEditor } from "../../../test/layout/scene";
 import { byId, within } from "../dom";
 
 // Ctrl+D in a real Chromium: a double click selects a word, Ctrl+D adds
@@ -17,7 +17,7 @@ async function openFile(): Promise<void> {
   await atRest();
   const { requestId, start, end } = posted("requestLines");
   receive({ type: "lines", requestId, start, lines: text.slice(start, end), totalLines: text.length });
-  await atRest();
+  await progressGone();
 }
 
 /** Where the browser drew character `col` of `line`. */

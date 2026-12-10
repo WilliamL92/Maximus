@@ -80,5 +80,12 @@ export async function atRest(): Promise<void> {
   await document.fonts.ready;
 }
 
+/** The bar that shows "Done" after the index lingers, then the view grows
+ *  and the rows move up: a test measures the page after that. */
+export async function progressGone(): Promise<void> {
+  const bar = document.getElementById("progressBar");
+  while (bar && !bar.classList.contains("hidden")) await atRest();
+}
+
 // Rendered text, as `innerText` gives it: spaces and a CSS case change aside.
 const flat = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();

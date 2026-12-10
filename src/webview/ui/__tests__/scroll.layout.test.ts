@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HostEvent } from "../../../protocol/HostEvent";
-import { atRest, Scene, showEditor } from "../../../test/layout/scene";
+import { atRest, progressGone, Scene, showEditor } from "../../../test/layout/scene";
 import { byId, within } from "../dom";
 
 // A huge file scrolled in a real Chromium. While its lines load they draw as
@@ -17,11 +17,6 @@ function answer({ receive, posted }: Scene): void {
   const { requestId, start, end } = posted("requestLines");
   const lines = Array.from({ length: end - start }, (_, i) => lineAt(start + i));
   receive({ type: "lines", requestId, start, lines, totalLines });
-}
-
-/** The bar that shows "Done" after the index lingers, then the view grows. */
-async function progressGone(): Promise<void> {
-  while (!byId("progressBar", HTMLElement).classList.contains("hidden")) await atRest();
 }
 
 function shape(viewport: HTMLElement) {
