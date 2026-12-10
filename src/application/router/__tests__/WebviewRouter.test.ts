@@ -115,4 +115,14 @@ describe("WebviewRouter", () => {
       { type: "nextMatch", requestId: 3, match: { line: 1, col: 0, length: 1 } },
     ]);
   });
+
+  it("copies well formed spans and drops malformed ones", async () => {
+    const { router, posted, clipboard } = await wiredSession(["ab", "cd"]);
+    const spans = [{ fromLine: 0, fromCol: 1, toLine: 1, toCol: 1 }];
+    await router.dispatch({ type: "copy", requestId: 1, rev: 0, spans, wholeLines: false });
+    await router.dispatch({ type: "copy", requestId: "2", rev: 0, spans, wholeLines: false });
+    await router.dispatch({ type: "copy", requestId: 3, rev: 0, spans: [{ fromLine: 1, fromCol: 0, toLine: 0, toCol: 0 }] });
+    expect(clipboard).toEqual(["b\nc"]);
+    expect(eventsOf(posted, "copied")).toEqual([{ type: "copied", requestId: 1, outcome: "copied" }]);
+  });
 });

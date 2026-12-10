@@ -29,6 +29,11 @@ export interface EditHistory {
   roundTrip(): Promise<void>;
 }
 
+/** The system clipboard, for a copy too large for the webview to make. */
+export interface Clipboard {
+  writeText(text: string): Promise<void>;
+}
+
 export interface Settings {
   searchWorkers(): number;
   durableSave(): boolean;

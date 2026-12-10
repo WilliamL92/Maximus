@@ -103,6 +103,14 @@ one before. It never waits in the queue, and its waits for the edits and
 the gate end on abort: `FileAccess.release`, called from a queued save,
 awaits it.
 
+`CopyText` copies the lines the webview does not hold (`copy`, answered by
+`copied`). It is queued: the edits sent before it are applied, and no save
+closes the file during the read. It reads 4096 lines at a time, edits
+applied, up to `maxClipboardLength`, and writes through the `Clipboard`
+port (`vscode.env.clipboard`); it refuses text past the mark of a cut line
+(`cutLine`), more than the limit (`tooLarge`), or a request made before a
+change the webview has not seen (`stale`, `rev` moved).
+
 ## Saving
 
 `SaveDocument` runs in the queue:

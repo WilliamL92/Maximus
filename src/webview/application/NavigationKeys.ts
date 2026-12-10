@@ -66,7 +66,8 @@ export class NavigationKeys {
       case "Backspace":
         return this.edit.remove("backward");
       case "Delete":
-        return this.edit.remove("forward");
+        // Shift+Delete is VS Code's Cut on Windows: its cut event deletes.
+        return !press.shiftKey && this.edit.remove("forward");
       default:
         return !ctrl && !press.altKey && press.key.length === 1 && this.edit.insert(press.key);
     }

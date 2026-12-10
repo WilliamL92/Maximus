@@ -4,7 +4,6 @@ import { nextMatch } from "../domain/next-match";
 import { TextPosition } from "../domain/TextPosition";
 import { wordAround } from "../domain/word-bounds";
 import { EditorContext } from "./EditorContext";
-import { EditorState } from "./EditorState";
 import { HostEventOf } from "./host-events";
 import { SearchView } from "./ports/SearchView";
 import { Renderer } from "./Renderer";
@@ -14,12 +13,6 @@ export interface NextMatchParts {
   readonly view: SearchView;
   readonly scroll: ScrollController;
   readonly renderer: Renderer;
-}
-
-/** What an answer of the host was asked for: the carets, and the text as
- *  edited so far by either side. */
-function keyOf({ carets, sync }: EditorState): string {
-  return JSON.stringify([sync.rev, sync.editsSent, carets.all().map(({ head, anchor }) => [head, anchor])]);
 }
 
 /** Ctrl+D, as in VS Code: a caret selecting nothing takes its word; a
@@ -46,7 +39,7 @@ export class NextMatchController {
     if (state.sync.rangeReplyWanted) return true;
     if (this.awaited !== 0) {
       // Pressed again while the host searches: the answer brings the match.
-      if (keyOf(state) === this.askedFor) return true;
+      if (state.moment() === this.askedFor) return true;
       this.cancel();
     }
     const last = state.carets.last().range();
@@ -68,7 +61,7 @@ export class NextMatchController {
     if (event.requestId !== this.awaited) return;
     this.awaited = 0;
     const { match } = event;
-    if (match && keyOf(this.context.state) === this.askedFor) this.add(match.line, match.col, match.length);
+    if (match && this.context.state.moment() === this.askedFor) this.add(match.line, match.col, match.length);
   }
 
   /** Stops the host's search, whose answer no longer applies. */
@@ -84,7 +77,7 @@ export class NextMatchController {
     if (found.kind === "found") this.add(found.line, found.col, rule.needle.length);
     if (found.kind !== "ask") return;
     this.awaited = state.ids.next();
-    this.askedFor = keyOf(state);
+    this.askedFor = state.moment();
     const { needle, caseSensitive, wholeWord } = rule;
     const { line: fromLine, col: fromCol } = found.from;
     host.post({ type: "findNext", requestId: this.awaited, query: needle, caseSensitive, wholeWord, fromLine, fromCol, untilLine: until.line, untilCol: until.col });

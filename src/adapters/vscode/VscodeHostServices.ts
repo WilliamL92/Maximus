@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { ReplaceConfirmation, SaveCommand, Settings, Translator } from "../../application/ports/HostServices";
+import { Clipboard, ReplaceConfirmation, SaveCommand, Settings, Translator } from "../../application/ports/HostServices";
 
 function section(): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration("maximus");
@@ -55,5 +55,11 @@ export class VscodeReplaceConfirmation implements ReplaceConfirmation {
 export class VscodeSaveCommand implements SaveCommand {
   async run(): Promise<void> {
     await vscode.commands.executeCommand("workbench.action.files.save");
+  }
+}
+
+export class VscodeClipboard implements Clipboard {
+  async writeText(text: string): Promise<void> {
+    await vscode.env.clipboard.writeText(text);
   }
 }

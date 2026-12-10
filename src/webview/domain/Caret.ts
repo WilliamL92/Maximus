@@ -28,6 +28,12 @@ export class Caret {
     return { fromLine: head.line, fromCol: head.col, toLine: anchor.line, toCol: anchor.col };
   }
 
+  /** What the caret covers: its selection, or an empty span at its head. */
+  span(): TextRange {
+    const head = this.head ?? { line: 0, col: 0 };
+    return this.range() ?? { fromLine: head.line, fromCol: head.col, toLine: head.line, toCol: head.col };
+  }
+
   /** Visits the columns the selection covers on each line of [start, end). */
   forEachSelectedSpan(start: number, end: number, lines: LineCache, visit: SpanVisitor): void {
     const { anchor, head } = this;

@@ -103,3 +103,28 @@ describe("message fields", () => {
     }
   });
 });
+
+describe("copyOf", () => {
+  const span = (fromLine: number, fromCol: number, toLine: number, toCol: number) => ({ fromLine, fromCol, toLine, toCol });
+
+  it("takes spans in file order, whole lines only when asked in so many words", () => {
+    const spans = [span(0, 1, 2, 0), span(2, 0, 2, Number.MAX_SAFE_INTEGER)];
+    expect(parse.copyOf(message({ spans, wholeLines: true }))).toEqual({ spans, wholeLines: true });
+    expect(parse.copyOf(message({ spans, wholeLines: "yes" }))).toEqual({ spans, wholeLines: false });
+  });
+
+  it("refuses no span, too many, a malformed one, one backwards and spans out of order", () => {
+    const refused = [
+      [],
+      Array.from({ length: (1 << 16) + 1 }, () => span(0, 0, 0, 0)),
+      [null],
+      [{ fromLine: 0, fromCol: 0, toLine: 1 }],
+      [span(0, -1, 0, 2)],
+      [span(3, 0, 2, 0)],
+      [span(1, 4, 1, 2)],
+      [span(2, 0, 2, 1), span(1, 0, 1, 1)],
+    ];
+    for (const spans of refused) expect(parse.copyOf(message({ spans }))).toBeNull();
+    expect(parse.copyOf(message({ spans: "0-1" }))).toBeNull();
+  });
+});

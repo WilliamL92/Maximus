@@ -103,6 +103,17 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   `editsSent` are unchanged. Keys then type at every caret
   (`MultiCaretEdit`), sent from the bottom up, one line edit per one line
   change; a missing line drops the key and loads it.
+- **Clipboard** (`ClipboardController`, `bind-clipboard.ts`): the page's
+  `copy`, `cut` and `paste` events on `document`. VS Code turns Ctrl+C/X/V
+  and its Edit menu into `execCommand` in the webview, whose events target
+  `body`, not the viewport; a field keeps the browser's own. VS Code's rules
+  (`copy-plan.ts`, `paste-plan.ts`): a caret selecting nothing copies or
+  cuts its whole line, a line so copied is pasted above the caret's line,
+  a copy of as many pieces or lines as carets gives one to each, and
+  `vscode-editor-data` carries that both ways. Lines the cache lacks are
+  copied by the host (`copy`, answered by `copied`), which writes the
+  clipboard; a cut then deletes only while `state.moment()` is unchanged.
+  4 MiB at most; text past the mark of a line cut at 64 KiB is refused.
 - **Geometry**: the character width is measured once with an inline-block
   probe outside the flex row, the line height on a probe row (`TextGrid`).
   `PointerLocator` reads the `data-line` of the drawn row under the pointer,

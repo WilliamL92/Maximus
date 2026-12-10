@@ -1,6 +1,6 @@
-import { Caret } from "../domain/Caret";
-import { MultiKey, planMultiEdit } from "../domain/multi-edit";
-import { RangeEdit, TextRange } from "../domain/TextPosition";
+import { MultiKey } from "../domain/caret-edit";
+import { planMultiEdit } from "../domain/multi-edit";
+import { RangeEdit } from "../domain/TextPosition";
 import { EditorContext } from "./EditorContext";
 import { EditSender } from "./EditSender";
 import { LineLoader } from "./LineLoader";
@@ -12,14 +12,9 @@ export interface MultiEditParts {
   readonly renderer: Renderer;
 }
 
-function spanOf(caret: Caret): TextRange {
-  const head = caret.head ?? { line: 0, col: 0 };
-  return caret.range() ?? { fromLine: head.line, fromCol: head.col, toLine: head.line, toCol: head.col };
-}
-
-/** A key typed with several carets: the same edit at each, as in VS Code.
- *  When a caret's line is not cached, the key waits for it at every caret,
- *  so no caret is ever left out. */
+/** A key typed with several carets, or a clipboard action, at each caret
+ *  as in VS Code. When a caret's line is not cached, the key waits for it
+ *  at every caret, so no caret is ever left out. */
 export class MultiCaretEdit {
   constructor(
     private readonly context: EditorContext,
@@ -30,7 +25,7 @@ export class MultiCaretEdit {
   type(key: MultiKey): boolean {
     const { state } = this.context;
     const carets = state.carets.all();
-    const plan = planMultiEdit(carets.map(spanOf), key, state.lines);
+    const plan = planMultiEdit(carets.map((caret) => caret.span()), key, state.lines);
     if (plan.kind === "fetch") {
       for (const line of plan.lines) state.lines.forEachMissingRun(line, line + 1, this.parts.lineLoader.request);
       return false;

@@ -1,6 +1,7 @@
 import { Editor, EditorPorts } from "../application/Editor";
 import { EditorState } from "../application/EditorState";
 import { LineHighlighter } from "../application/LineHighlighter";
+import { bindClipboard } from "./bind-clipboard";
 import { bindKeys } from "./bind-keys";
 import { bindPointer } from "./bind-pointer";
 import { byId } from "./dom";
@@ -54,6 +55,7 @@ export class Page {
     const locator = new PointerLocator(this.rendered, this.state, this.grid);
     bindPointer(editor.drag, viewport, locator);
     bindKeys(editor.keyboard);
+    bindClipboard(editor.clipboard);
     this.status.saveButton.addEventListener("click", () => editor.save.request());
     this.search.bind(editor.search);
     this.replace.bind(editor.replace, editor.search);

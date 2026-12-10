@@ -24,4 +24,11 @@ export class EditorState {
   readonly anchors = new ViewAnchors();
   readonly ids = new RequestIds();
   readonly sync = new ViewSync();
+
+  /** What an answer of the host was asked for: the carets, and the text as
+   *  edited so far by either side. */
+  moment(): string {
+    const { carets, sync } = this;
+    return JSON.stringify([sync.rev, sync.editsSent, carets.all().map(({ head, anchor }) => [head, anchor])]);
+  }
 }

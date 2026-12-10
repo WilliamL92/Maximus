@@ -1,3 +1,5 @@
+import { CopySpan } from "./clipboard";
+
 /** Past it the host drops the request unanswered: Ctrl+D never sends one. */
 export const maxQueryLength = 64 * 1024;
 
@@ -54,6 +56,16 @@ export type WebviewRequest =
       untilCol: number;
     }
   | { type: "cancelFindNext" }
+  | {
+      /** A copy of lines the webview does not hold: the host reads them,
+       *  edits applied, and writes the clipboard itself. */
+      type: "copy";
+      requestId: number;
+      rev: number;
+      spans: CopySpan[];
+      /** Each span a whole line, followed by a line feed. */
+      wholeLines: boolean;
+    }
   | ({ type: "confirmReplaceAll" } & ReplaceQuery)
   | ({ type: "replaceAll" } & ReplaceQuery)
   | { type: "save" };

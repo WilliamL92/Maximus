@@ -55,6 +55,8 @@ describe("EditController", () => {
     expect(press(h, "Backspace")).toBe(true);
     expect(h.state.caret.head).toEqual({ line: 1, col: 1 });
     expect(press(h, "Delete")).toBe(true);
+    // Shift+Delete is VS Code's Cut on Windows: its cut event deletes.
+    expect(press(h, "Delete", { shiftKey: true })).toBe(false);
     expect(h.host.posted).toEqual([
       { type: "edit", line: 1, content: "df", prev: "def", rev: 0 },
       { type: "edit", line: 1, content: "d", prev: "df", rev: 0 },

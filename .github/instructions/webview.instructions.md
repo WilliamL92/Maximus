@@ -39,6 +39,11 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   from the first line not cached; an answer counts only while the carets,
   `rev` and `editsSent` are unchanged. Keys type at every caret, bottom up
   (`MultiCaretEdit`).
+- **Clipboard** (`ClipboardController`): `copy`, `cut` and `paste` events on
+  `document` (VS Code's commands arrive as `execCommand`, aimed at `body`);
+  fields keep the browser's own. VS Code's rules and `vscode-editor-data`;
+  lines not cached are copied by the host (`copy`, then `copied`), 4 MiB at
+  most.
 - **Geometry**: character width from an inline-block probe outside the flex
   row, measured once (`TextGrid`); `PointerLocator` reads the row's
   `data-line` under the pointer, never `y / lineHeight`, and counts columns

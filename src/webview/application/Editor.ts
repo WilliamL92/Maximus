@@ -1,6 +1,7 @@
 import { HostEvent } from "../../protocol/HostEvent";
 import { WebviewText } from "../../protocol/webview-text";
 import { CaretController } from "./CaretController";
+import { ClipboardController } from "./ClipboardController";
 import { DocumentEvents } from "./DocumentEvents";
 import { DragController } from "./DragController";
 import { EditController } from "./EditController";
@@ -62,6 +63,7 @@ export class Editor {
   readonly replace: ReplaceController;
   readonly goto: GotoController;
   readonly keyboard: KeyboardController;
+  readonly clipboard: ClipboardController;
   private readonly handlers: HostEventHandlers;
 
   constructor(ports: EditorPorts, setup: EditorSetup) {
@@ -93,6 +95,8 @@ export class Editor {
     this.replace = replace;
     this.goto = goto;
     this.keyboard = new KeyboardController({ search, goto, save, caret, navigation, nextMatch });
+    const clipboard = new ClipboardController(context, { edit, multi, caret, status: ports.status });
+    this.clipboard = clipboard;
     this.handlers = {
       indexing: (event) => document.onIndexing(event),
       ready: (event) => document.onReady(event),
@@ -112,6 +116,7 @@ export class Editor {
       hitsRange: (event) => results.onHitsRange(event),
       hitNav: (event) => results.onHitNav(event),
       nextMatch: (event) => nextMatch.onAnswer(event),
+      copied: (event) => clipboard.onCopied(event),
       replaceProgress: (event) => replace.onProgress(event),
       replaceDone: (event) => replace.onDone(event),
       replaceError: (event) => replace.onError(event),

@@ -20,6 +20,12 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+- **Copy, cut and paste work in the editor.** `Ctrl+C`, `Ctrl+X`,
+  `Ctrl+V` and VS Code's Edit menu behave as in VS Code: with nothing
+  selected they copy or cut the whole line, a line copied that way is
+  pasted above the cursor's line, and each cursor copies and pastes its
+  own text. A selection reaching lines far off screen is copied too, up
+  to 4 MB at a time.
 - **Ctrl+D selects the next occurrence, as in VS Code.** The first press
   selects the word under the cursor, each press after it adds the next
   place where it appears, even far away in a huge file. What you type then

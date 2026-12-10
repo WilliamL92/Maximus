@@ -2,6 +2,7 @@ import { EditHistory } from "../application/ports/HostServices";
 import { RouterUseCases } from "../application/router/WebviewRouter";
 import { DocumentSession } from "../application/state/DocumentSession";
 import { HistorySync } from "../application/state/HistorySync";
+import { CopyText } from "../application/use-cases/CopyText";
 import { EditLine } from "../application/use-cases/EditLine";
 import { EditorContext } from "../application/use-cases/EditorContext";
 import { EditRange } from "../application/use-cases/EditRange";
@@ -48,6 +49,7 @@ export function buildUseCases(context: EditorContext, ports: HostPorts): Documen
     runSearch,
     queryHits: new QueryHits(session),
     findNext: new FindNext(context, ports.matchFinder, tools.lines),
+    copyText: new CopyText(session, { clipboard: ports.clipboard, mark: ports.cutMark }),
     replaceAll: new ReplaceAll(context, { engine: ports.replaceEngine, confirmation: ports.confirmation }, files),
     save: new SaveDocument(context, { writer: ports.overlayWriter, probe, files, replies }),
     keep: new KeepDocument(context, { backups, saveCommand, probe, files, replies }),

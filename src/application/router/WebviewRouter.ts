@@ -1,3 +1,4 @@
+import { CopyText } from "../use-cases/CopyText";
 import { describe, EditorContext } from "../use-cases/EditorContext";
 import { EditLine } from "../use-cases/EditLine";
 import { EditRange } from "../use-cases/EditRange";
@@ -18,6 +19,7 @@ export interface RouterUseCases {
   runSearch: RunSearch;
   queryHits: QueryHits;
   findNext: FindNext;
+  copyText: CopyText;
   replaceAll: ReplaceAll;
   keep: KeepDocument;
 }
@@ -34,7 +36,7 @@ export class WebviewRouter {
     private readonly context: EditorContext,
     private readonly useCases: RouterUseCases,
   ) {
-    const { readLines, editLine, editRange, runSearch, queryHits, findNext, replaceAll, keep } = useCases;
+    const { readLines, editLine, editRange, runSearch, queryHits, findNext, copyText, replaceAll, keep } = useCases;
     this.handlers = new Map<string, Handler>(Object.entries({
       requestLines: (message) => {
         const window = parse.lineWindowOf(message);
@@ -59,6 +61,10 @@ export class WebviewRouter {
         if (request && parse.isRequestId(message.requestId)) findNext.start(request, message.requestId);
       },
       cancelFindNext: () => findNext.cancel(),
+      copy: (message) => {
+        const request = parse.copyOf(message);
+        if (request && parse.isRequestId(message.requestId)) return copyText.execute(request, message.rev, message.requestId);
+      },
       confirmReplaceAll: (message) => replaceAll.confirmThenRun(parse.replaceQueryOf(message), "confirmReplaceAll"),
       replaceAll: (message) => replaceAll.confirmThenRun(parse.replaceQueryOf(message), "replaceAll"),
       save: () => keep.requestSave(),

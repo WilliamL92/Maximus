@@ -1,3 +1,5 @@
+import { CopyOutcome } from "./clipboard";
+
 /** One search hit as the webview sees it; `index` is its rank in the file. */
 export interface HitView {
   line: number;
@@ -43,6 +45,7 @@ export type HostEvent =
   | { type: "hitNav"; requestId: number; hit: HitView | null; total: number; truncated?: boolean }
   /** The answer to `findNext`; null when there is no other match. */
   | { type: "nextMatch"; requestId: number; match: { line: number; col: number; length: number } | null }
+  | { type: "copied"; requestId: number; outcome: CopyOutcome }
   | { type: "replaceCancelled" }
   | { type: "replaceProgress"; bytesProcessed: number; totalBytes: number; replacements: number }
   | ({ type: "replaceDone"; replacements: number; totalLines: number; totalBytes: number } & Revision)

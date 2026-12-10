@@ -20,3 +20,7 @@ export interface RangeEdit extends TextRange {
 export function comparePositions(a: TextPosition, b: TextPosition): number {
   return a.line !== b.line ? a.line - b.line : a.col - b.col;
 }
+
+export function startOf(range: TextRange): TextPosition {
+  return { line: range.fromLine, col: range.fromCol };
+}

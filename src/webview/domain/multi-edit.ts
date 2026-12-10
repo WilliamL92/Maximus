@@ -1,9 +1,6 @@
-import { DeleteDirection } from "./edit-plan";
+import { CaretEdit, CaretKey, editAt, MultiKey } from "./caret-edit";
 import { LineCache } from "./LineCache";
-import { comparePositions, RangeEdit, TextPosition, TextRange } from "./TextPosition";
-
-/** A key typed with several carets: text to insert, or a deletion. */
-export type MultiKey = { readonly insert: string } | { readonly remove: DeleteDirection };
+import { comparePositions, RangeEdit, startOf, TextPosition, TextRange } from "./TextPosition";
 
 export type MultiEditPlan =
   /** `edits` in the order to send them, from the end of the file up, so
@@ -12,15 +9,6 @@ export type MultiEditPlan =
   | { readonly kind: "edits"; readonly edits: RangeEdit[]; readonly carets: TextPosition[] }
   /** Lines to load first: the key is dropped, as with a single caret. */
   | { readonly kind: "fetch"; readonly lines: number[] };
-
-type LengthOf = (line: number) => number | null;
-
-/** What a caret does: its edit (none where there is nothing to delete),
- *  and where it stands. */
-interface CaretEdit {
-  edit: RangeEdit | null;
-  at: TextPosition;
-}
 
 interface Group {
   edit: RangeEdit;
@@ -31,42 +19,27 @@ interface Group {
  *  select, empty where a caret selects nothing. */
 export function planMultiEdit(spans: readonly TextRange[], key: MultiKey, lines: LineCache): MultiEditPlan {
   const missing = new Set<number>();
-  const lengthOf: LengthOf = (line) => {
-    const length = lines.lengthOf(line);
-    if (length === null) missing.add(line);
-    return length;
+  const known = {
+    totalLines: lines.totalLines,
+    lengthOf: (line: number): number | null => {
+      const length = lines.lengthOf(line);
+      if (length === null) missing.add(line);
+      return length;
+    },
   };
-  const edits = spans.map((span) => editAt(span, key, lengthOf, lines.totalLines));
+  const edits = spans.map((span, i) => editAt(span, keyAt(key, i), known));
   if (missing.size > 0) return { kind: "fetch", lines: [...missing] };
   return follow(edits.filter((edit): edit is CaretEdit => edit !== null));
 }
 
-function editAt(span: TextRange, key: MultiKey, lengthOf: LengthOf, totalLines: number): CaretEdit | null {
-  const fromLength = lengthOf(span.fromLine);
-  const toLength = span.toLine === span.fromLine ? fromLength : lengthOf(span.toLine);
-  if (fromLength === null || toLength === null) return null;
-  const at = { line: span.fromLine, col: Math.min(span.fromCol, fromLength) };
-  const to = { line: span.toLine, col: Math.min(span.toCol, toLength) };
-  if ("insert" in key) return { edit: edit(at, to, key.insert), at };
-  if (comparePositions(at, to) !== 0) return { edit: edit(at, to, ""), at };
-  if (key.remove === "forward") {
-    if (at.col < toLength) return { edit: edit(at, { line: at.line, col: at.col + 1 }, ""), at };
-    const joins = at.line < totalLines - 1 && lengthOf(at.line + 1) !== null;
-    return { edit: joins ? edit(at, { line: at.line + 1, col: 0 }, "") : null, at };
-  }
-  if (at.col > 0) return { edit: edit({ line: at.line, col: at.col - 1 }, at, ""), at };
-  const previous = at.line > 0 ? lengthOf(at.line - 1) : null;
-  return { edit: previous === null ? null : edit({ line: at.line - 1, col: previous }, at, ""), at };
-}
-
-function edit(from: TextPosition, to: TextPosition, replacement: string): RangeEdit {
-  return { fromLine: from.line, fromCol: from.col, toLine: to.line, toCol: to.col, replacement };
+function keyAt(key: MultiKey, caret: number): CaretKey {
+  return "insertEach" in key ? { insert: key.insertEach[caret] ?? "" } : key;
 }
 
 /** Applies the edits from the last up, moving each caret already placed
  *  past the edit along with its text. */
 function follow(caretEdits: readonly CaretEdit[]): MultiEditPlan {
-  const carets: Array<TextPosition | null> = caretEdits.map(({ edit, at }) => (edit ? null : at));
+  const carets: Array<TextPosition | null> = caretEdits.map(({ edit, at, keeps }) => (edit && !keeps ? null : at));
   const groups = groupsOf(caretEdits);
   for (const group of groups) {
     const { edit } = group;
@@ -75,7 +48,7 @@ function follow(caretEdits: readonly CaretEdit[]): MultiEditPlan {
     carets.forEach((pos, i) => {
       if (pos && comparePositions(pos, end) >= 0) carets[i] = through(edit, landed, pos);
     });
-    for (const i of group.carets) carets[i] = landed;
+    for (const i of group.carets) if (!caretEdits[i].keeps) carets[i] = landed;
   }
   return { kind: "edits", edits: groups.map((group) => group.edit), carets: carets.map((pos, i) => pos ?? caretEdits[i].at) };
 }
@@ -99,10 +72,6 @@ function groupsOf(caretEdits: readonly CaretEdit[]): Group[] {
     }
   }
   return groups.reverse();
-}
-
-function startOf(edit: RangeEdit): TextPosition {
-  return { line: edit.fromLine, col: edit.fromCol };
 }
 
 function endOf(edit: RangeEdit): TextPosition {

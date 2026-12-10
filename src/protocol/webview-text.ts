@@ -42,6 +42,11 @@ export const webviewText = {
   gotoOutOfRange: "out of range",
   gotoLine: "→ line {0}",
   gotoLineColumn: "→ line {0}, col {1}",
+  lineTruncated: "…[line truncated]",
+  copyTooLarge: "The selection is too large to copy: {0} MB at most.",
+  pasteTooLarge: "The text to paste is too large: {0} MB at most.",
+  copyCutLine: "Lines over 64 KB are shown cut short: only their shown part can be copied.",
+  copyStale: "The file changed during the copy: nothing was copied.",
 };
 
 export type WebviewText = Record<keyof typeof webviewText, string>;

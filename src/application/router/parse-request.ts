@@ -1,4 +1,6 @@
+import { CopySpan } from "../../protocol/clipboard";
 import { maxQueryLength, ReplaceQuery, SearchQuery } from "../../protocol/WebviewRequest";
+import { CopyRequest } from "../use-cases/CopyText";
 import { LineEditRequest } from "../use-cases/EditLine";
 import { RangeEditRequest } from "../use-cases/EditRange";
 import { FindNextRequest } from "../use-cases/FindNext";
@@ -10,6 +12,8 @@ import { LineSpan } from "../use-cases/QueryHits";
 export const maxEditLength = 8 * 1024 * 1024;
 /** The visible window and its buffer: 2 × 10 000 lines at most. */
 const maxLinesPerRequest = 1 << 16;
+/** One span per caret. */
+const maxCopySpans = 1 << 16;
 
 export type Message = { type: string } & Record<string, unknown>;
 
@@ -91,4 +95,29 @@ export function findNextOf(message: Message): FindNextRequest | null {
   const from = { line: fromLine, col: fromCol };
   const until = { line: untilLine, col: untilCol };
   return { query, caseSensitive: Boolean(message.caseSensitive), wholeWord: Boolean(message.wholeWord), from, until };
+}
+
+/** Spans in file order, none of them backwards. */
+export function copyOf(message: Message): CopyRequest | null {
+  const { spans } = message;
+  if (!Array.isArray(spans) || spans.length === 0 || spans.length > maxCopySpans) return null;
+  const checked: CopySpan[] = [];
+  for (const value of spans) {
+    const span = copySpanOf(value);
+    if (!span || (checked.length > 0 && isAfter(checked[checked.length - 1], span))) return null;
+    checked.push(span);
+  }
+  return { spans: checked, wholeLines: message.wholeLines === true };
+}
+
+function copySpanOf(value: unknown): CopySpan | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { fromLine, fromCol, toLine, toCol } = value as Record<string, unknown>;
+  if (!isIndex(fromLine) || !isIndex(fromCol) || !isIndex(toLine) || !isIndex(toCol)) return null;
+  if (toLine < fromLine || (toLine === fromLine && toCol < fromCol)) return null;
+  return { fromLine, fromCol, toLine, toCol };
+}
+
+function isAfter(a: CopySpan, b: CopySpan): boolean {
+  return a.fromLine > b.fromLine || (a.fromLine === b.fromLine && a.fromCol > b.fromCol);
 }

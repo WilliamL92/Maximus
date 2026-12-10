@@ -1,4 +1,5 @@
 import { WebviewRouter } from "../router/WebviewRouter";
+import { CopyText } from "../use-cases/CopyText";
 import { EditLine } from "../use-cases/EditLine";
 import { EditRange } from "../use-cases/EditRange";
 import { EditReplies } from "../use-cases/EditReplies";
@@ -33,6 +34,7 @@ export async function wiredSession(lines: string[], fresh = false) {
     asked: [] as string[],
     stored: new Map<string, string>(),
     saveRuns: [] as number[],
+    clipboard: [] as string[],
   };
   const confirmation = {
     confirm: async (query: string) => {
@@ -66,6 +68,7 @@ export async function wiredSession(lines: string[], fresh = false) {
     runSearch,
     queryHits: new QueryHits(session),
     findNext: new FindNext(context, fakes.matchFinder, tools.lines),
+    copyText: new CopyText(session, { clipboard: { writeText: async (text) => void fakes.clipboard.push(text) }, mark: "…" }),
     replaceAll: new ReplaceAll(context, { engine: fakes.replaceEngine, confirmation }, files),
     save: new SaveDocument(context, { writer: fakes.writer, probe: fakes.probe, files, replies }),
     keep: new KeepDocument(context, { backups, saveCommand, probe: fakes.probe, files, replies }),

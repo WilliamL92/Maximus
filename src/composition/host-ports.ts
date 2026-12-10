@@ -5,6 +5,7 @@ import { FsLineReaders } from "../adapters/fs/FsLineReaders";
 import { FsOverlayWriter } from "../adapters/fs/FsOverlayWriter";
 import { FsTempSweeper } from "../adapters/fs/FsTempSweeper";
 import {
+  VscodeClipboard,
   VscodeReplaceConfirmation,
   VscodeSaveCommand,
   VscodeSettings,
@@ -16,12 +17,14 @@ import { WorkerMatchFinder } from "../adapters/workers/WorkerMatchFinder";
 import { WorkerSearchEngine } from "../adapters/workers/WorkerSearchEngine";
 import { OverlayWriter } from "../application/ports/DocumentWriters";
 import { FileProbe } from "../application/ports/FileProbe";
-import { BackupStore, Clock, ReplaceConfirmation, SaveCommand, TempSweeper, Translator } from "../application/ports/HostServices";
+import { BackupStore, Clipboard, Clock, ReplaceConfirmation, SaveCommand, TempSweeper, Translator } from "../application/ports/HostServices";
 import { IndexBuilder } from "../application/ports/IndexBuilder";
 import { LineReaderFactory } from "../application/ports/LineReader";
 import { ReplaceEngine } from "../application/ports/ReplaceEngine";
 import { MatchFinder } from "../application/ports/MatchFinder";
 import { SearchEngine } from "../application/ports/SearchEngine";
+import { cutMark } from "../protocol/clipboard";
+import { webviewText } from "../protocol/webview-text";
 
 /** Everything the use cases reach the outside world through. */
 export interface HostPorts {
@@ -39,12 +42,16 @@ export interface HostPorts {
   settings: VscodeSettings;
   translator: Translator;
   clock: Clock;
+  clipboard: Clipboard;
+  /** What the readers end a line cut at 64 KiB with. */
+  cutMark: string;
 }
 
 export function createHostPorts(): HostPorts {
   const translator = new VscodeTranslator();
+  const mark = cutMark(translator.t(webviewText.lineTruncated));
   return {
-    readers: new FsLineReaders(` ${translator.t("…[line truncated]")}`),
+    readers: new FsLineReaders(mark),
     indexBuilder: new WorkerIndexBuilder(),
     searchEngine: new WorkerSearchEngine(),
     matchFinder: new WorkerMatchFinder(),
@@ -58,5 +65,7 @@ export function createHostPorts(): HostPorts {
     settings: new VscodeSettings(),
     translator,
     clock: { now: () => Date.now() },
+    clipboard: new VscodeClipboard(),
+    cutMark: mark,
   };
 }
