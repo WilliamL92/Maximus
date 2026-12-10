@@ -20,6 +20,8 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-10
+
 - **Copy, cut and paste work in the editor.** `Ctrl+C`, `Ctrl+X`,
   `Ctrl+V` and VS Code's Edit menu behave as in VS Code: with nothing
   selected they copy or cut the whole line, a line copied that way is
