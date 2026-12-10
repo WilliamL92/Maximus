@@ -16,6 +16,7 @@ const options = {
     extension: path.join(root, "src", "extension.ts"),
     "index-worker": path.join(workers, "index-worker.ts"),
     "search-worker": path.join(workers, "search-worker.ts"),
+    "replace-worker": path.join(workers, "replace-worker.ts"),
   },
   bundle: true,
   format: "cjs",

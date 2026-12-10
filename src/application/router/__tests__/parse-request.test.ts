@@ -22,30 +22,44 @@ describe("primitive checks", () => {
     expect(parse.isText(5, 3)).toBe(false);
   });
 
-  it("bounds lines by the line count, or 2^30 while it is small", () => {
-    expect(parse.isLine(5, 5)).toBe(true);
-    expect(parse.isLine(2 ** 30 - 1, 5)).toBe(true);
-    expect(parse.isLine(2 ** 30, 5)).toBe(false);
-    expect(parse.isLine(2 ** 31, 2 ** 31)).toBe(true);
-    expect(parse.isLine(2 ** 31 + 1, 2 ** 31)).toBe(false);
+  it("reads a request id only when it is an integer", () => {
+    expect(parse.requestIdOf(message({ requestId: 4 }))).toBe(4);
+    expect(parse.requestIdOf(message({ requestId: "4" }))).toBeUndefined();
   });
 });
 
 describe("message fields", () => {
-  it("reads a line window of at most 2^20 lines", () => {
+  it("reads a line window of at most 2^16 lines", () => {
     expect(parse.lineWindowOf(message({ start: 2, end: 9 }))).toEqual({ start: 2, end: 9 });
     expect(parse.lineWindowOf(message({ start: 9, end: 2 }))).toBeNull();
-    expect(parse.lineWindowOf(message({ start: 0, end: 2 ** 20 + 1 }))).toBeNull();
+    expect(parse.lineWindowOf(message({ start: 0, end: 2 ** 16 }))).toEqual({ start: 0, end: 2 ** 16 });
+    expect(parse.lineWindowOf(message({ start: 0, end: 2 ** 16 + 1 }))).toBeNull();
     expect(parse.lineWindowOf(message({ start: "0", end: 2 }))).toBeNull();
   });
 
-  it("reads an ordered range", () => {
+  it("reads a whole line edit, with what the line held", () => {
+    expect(parse.lineEditOf(message({ line: 2, content: "x", prev: "y" }))).toEqual({ line: 2, content: "x", prev: "y" });
+    expect(parse.lineEditOf(message({ line: 2, content: "x" }))).toEqual({ line: 2, content: "x", prev: undefined });
+    expect(parse.lineEditOf(message({ line: 2, content: "x\ny" }))).toBeNull();
+    expect(parse.lineEditOf(message({ line: 2, content: "x", prev: 3 }))).toBeNull();
+    expect(parse.lineEditOf(message({ line: -1, content: "x" }))).toBeNull();
+    expect(parse.lineEditOf(message({ line: 0, content: "x".repeat(parse.maxEditLength + 1) }))).toBeNull();
+  });
+
+  it("reads an ordered range edit and what its ends held", () => {
     const range = { fromLine: 1, fromCol: 4, toLine: 1, toCol: 4 };
-    expect(parse.rangeOf(message(range), 3)).toEqual(range);
-    expect(parse.rangeOf(message({ ...range, toCol: 3 }), 3)).toBeNull();
-    expect(parse.rangeOf(message({ ...range, toLine: 0 }), 3)).toBeNull();
-    expect(parse.rangeOf(message({ ...range, fromCol: -1 }), 3)).toBeNull();
-    expect(parse.rangeOf(message({ ...range, fromLine: 2 ** 30 }), 3)).toBeNull();
+    expect(parse.rangeEditOf(message({ ...range, replacement: "\n", expectFrom: "a" }))).toEqual({
+      range,
+      replacement: "\n",
+      expectFrom: "a",
+      expectTo: undefined,
+    });
+    expect(parse.rangeEditOf(message({ ...range, toCol: 3, replacement: "" }))).toBeNull();
+    expect(parse.rangeEditOf(message({ ...range, toLine: 0, replacement: "" }))).toBeNull();
+    expect(parse.rangeEditOf(message({ ...range, fromCol: -1, replacement: "" }))).toBeNull();
+    expect(parse.rangeEditOf(message({ ...range, fromLine: 2 ** 53, replacement: "" }))).toBeNull();
+    expect(parse.rangeEditOf(message({ ...range }))).toBeNull();
+    expect(parse.rangeEditOf(message({ ...range, replacement: "", expectTo: 1 }))).toBeNull();
   });
 
   it("reads a span of lines", () => {
@@ -73,5 +87,6 @@ describe("message fields", () => {
     });
     expect(parse.replaceQueryOf(message({ query: "x" }))).toBeNull();
     expect(parse.replaceQueryOf(message({ replacement: "y" }))).toBeNull();
+    expect(parse.replaceQueryOf(message({ query: "", replacement: "y" }))).toBeNull();
   });
 });

@@ -5,4 +5,9 @@ export class RequestIds {
   next(): number {
     return this.nextId++;
   }
+
+  /** The id the next request will get. */
+  peek(): number {
+    return this.nextId;
+  }
 }

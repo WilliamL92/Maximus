@@ -43,6 +43,7 @@ Maximus never replaces your default editor. It's always available via "Open With
 | `maximus.indexEveryNLines` | 1000 | Indexing granularity (lower = more RAM, faster line access) |
 | `maximus.bufferLines` | 20 | Extra lines pre-loaded above/below the viewport |
 | `maximus.searchWorkers` | auto | Number of CPU cores used for search and indexing |
+| `maximus.durableSave` | off | Wait until a rewritten file is physically on disk before it replaces the original. Safer against power cuts, but saves of large files take longer |
 
 ## Supported languages (syntax highlighting)
 
@@ -53,7 +54,7 @@ Any file without a recognized extension is displayed as plain text with no perfo
 ## Known limitations
 
 - Encoding: UTF-8 only (for now)
-- Very long lines (> 64 KB) may be visually truncated
+- Very long lines (> 64 KB) are visually truncated; they can be replaced or deleted as a whole, but not edited in place
 
 ## Install
 

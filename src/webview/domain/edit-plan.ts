@@ -8,7 +8,14 @@ export type DeleteDirection = "backward" | "forward";
  *  `none` when there is nothing to delete. */
 export type EditPlan =
   | { readonly kind: "range"; readonly edit: RangeEdit }
-  | { readonly kind: "line"; readonly line: number; readonly content: string; readonly caretCol: number | null }
+  | {
+      readonly kind: "line";
+      readonly line: number;
+      readonly content: string;
+      /** What the line held: the host checks it. */
+      readonly prev: string;
+      readonly caretCol: number | null;
+    }
   | { readonly kind: "fetch"; readonly start: number; readonly end: number }
   | { readonly kind: "none" };
 
@@ -21,8 +28,10 @@ export function planInsert(text: string, head: TextPosition, selection: TextRang
   }
   const current = lines.get(head.line);
   if (current === undefined) return fetchLine(head.line);
-  const content = current.slice(0, head.col) + text + current.slice(head.col);
-  return { kind: "line", line: head.line, content, caretCol: head.col + text.length };
+  // The caret may have been put at the end of the line before its text was known.
+  const col = Math.min(head.col, current.length);
+  const content = current.slice(0, col) + text + current.slice(col);
+  return { kind: "line", line: head.line, content, prev: current, caretCol: col + text.length };
 }
 
 /** Deleting across a line break joins two lines: a `range` edit, as in VS Code. */
@@ -35,12 +44,13 @@ export function planDelete(
   if (selection) return { kind: "range", edit: { ...selection, replacement: "" } };
   const text = lines.get(head.line);
   if (text === undefined) return fetchLine(head.line);
-  return direction === "backward" ? deleteBackward(head, text, lines) : deleteForward(head, text, lines);
+  const at = { line: head.line, col: Math.min(head.col, text.length) };
+  return direction === "backward" ? deleteBackward(at, text, lines) : deleteForward(at, text, lines);
 }
 
 function deleteBackward({ line, col }: TextPosition, text: string, lines: LineCache): EditPlan {
   if (col !== 0) {
-    return { kind: "line", line, content: text.slice(0, col - 1) + text.slice(col), caretCol: col - 1 };
+    return { kind: "line", line, content: text.slice(0, col - 1) + text.slice(col), prev: text, caretCol: col - 1 };
   }
   if (line === 0) return none;
   const previous = lines.get(line - 1);
@@ -50,7 +60,7 @@ function deleteBackward({ line, col }: TextPosition, text: string, lines: LineCa
 
 function deleteForward({ line, col }: TextPosition, text: string, lines: LineCache): EditPlan {
   if (col < text.length) {
-    return { kind: "line", line, content: text.slice(0, col) + text.slice(col + 1), caretCol: null };
+    return { kind: "line", line, content: text.slice(0, col) + text.slice(col + 1), prev: text, caretCol: null };
   }
   if (line >= lines.totalLines - 1) return none;
   if (lines.get(line + 1) === undefined) return fetchLine(line + 1);

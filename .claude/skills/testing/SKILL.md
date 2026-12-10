@@ -12,18 +12,23 @@ catches the bugs that matter: the tests on the critical paths, by behaviour.
 
 1. **Virtual line arithmetic**: `virtualToOrig`, `applyToVirtualRange`,
    `replaceVirtualRange` with patches, deletions and insertions together.
-2. **Saving**: the choice between in place, shift and rebuild
-   (`SaveDocument`), `patchSparseIndex`, `keepsLineFeeds`, and a failed save
-   keeping the edits and the file readable.
-3. **Undo and redo**: `EditLine` and `EditRange` put back exactly the text
-   shown before.
+2. **Saving**: the choice between in place, patch and rebuild
+   (`SaveDocument`), the byte plan (`planned-edit.ts`, `save-items.ts`),
+   `patchSparseIndex` with lines added and removed, a file changed on disk
+   refused (`DiskCheck`), and a failed save keeping the edits and the file
+   readable.
+3. **Undo, redo and revisions**: `EditLine` and `EditRange` put back
+   exactly the text shown before; an edit of another revision, or made on
+   other text, is refused and the webview resynchronised; the order of
+   edits survives a save (`TaskQueue`, `UndoLog`, `HistorySync`).
 4. **Message validation**: every field bound of `parse-request.ts`, and the
    router dropping or refusing a bad message.
 5. **Search**: matchers (literal, whole word, regex, invalid regex),
    replacement templates (`$&`, `$1`, `$<name>`, `$$`), hit storage and
    navigation, a cancelled search posting nothing.
-6. **Replace All**: refused with unsaved edits, the reader closed before the
-   rename, a failure reported and the file reopened.
+6. **Replace All**: refused with unsaved edits, confirmed for both message
+   kinds, the file released only for the rename, a failure reported and
+   the file reopened.
 7. **The webview's arithmetic**: the compressed scroll mapping, caret and
    selection moves, the line cache window (`webview` skill).
 8. **The words**: every key in six languages, no dash, nothing hard-coded
@@ -45,9 +50,10 @@ layout suite, the bench (`performance` skill) and a pass in VS Code.
   unsaved").
 - **Fakes, not mocks**: `src/application/__tests__/fakes.ts` has
   `openSession(lines)` (a session over an in-memory file, its posted events
-  recorded), `RecordedHistory` and a `translator` that fills `{0}` like
-  `vscode.l10n.t`; `routed-session.ts` puts a session behind a
-  real router with recording ports.
+  recorded), a fake editor history and a `translator` that fills `{0}` like
+  `vscode.l10n.t`; `fake-ports.ts` the engines, writer and probe;
+  `wired-session.ts` wires every use case and the router the way
+  `composition/` does, over those fakes.
 - **Deterministic**: inject the `Clock`, use `vi.useFakeTimers()` for the
   handshake timeout, never sleep.
 - Tests live in a `__tests__` folder next to the code, at most 150 lines a

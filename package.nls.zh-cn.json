@@ -5,5 +5,6 @@
   "config.bufferLines": "在屏幕外（上方和下方）预加载的行数。",
   "config.autoOpenThresholdMB": "文件大小阈值（MB），超过后建议使用 Maximus。",
   "config.maxHitsInWebview": "发送到视图用于导航和高亮的搜索结果的最大数量。超出后总数仍然准确，但只能导航到前面的结果（避免在数 GB 的文件上占满视图内存）。",
-  "config.searchWorkers": "用于搜索和替换的工作线程数。0 表示自动（使用 os.availableParallelism()），1 表示单线程。上限为可用的核心数。"
+  "config.searchWorkers": "用于搜索和替换的工作线程数。0 表示自动（使用 os.availableParallelism()），1 表示单线程。上限为可用的核心数。",
+  "config.durableSave": "等待重写的文件真正写入磁盘后，再用它替换原文件（保存、另存为、全部替换）。这样，即使保存后立即断电，也不会留下损坏的文件，但保存需要花费将整个文件实际写入磁盘的时间。"
 }

@@ -1,115 +1,76 @@
 import { describe, expect, it } from "vitest";
-import { openSession } from "../../__tests__/fakes";
-import { ReplaceResult, ReplaceWriter } from "../../ports/DocumentWriters";
-import { IndexBuilder } from "../../ports/IndexBuilder";
-import { ReplaceAll } from "../ReplaceAll";
+import { eventsOf, last } from "../../__tests__/fakes";
+import { wiredSession } from "../../__tests__/wired-session";
 
-type Progress = (done: number, total: number, replacements: number) => void;
+const query = { query: "foo", replacement: "baz", isRegex: false, caseSensitive: false, wholeWord: false };
 
-const query = { query: "a", replacement: "b", isRegex: false, caseSensitive: true, wholeWord: false };
-
-const reindexer: IndexBuilder = {
-  build: async (_path, index, _workers, onProgress) => {
-    onProgress?.({ bytesRead: 0, totalBytes: 10, linesIndexed: 0 });
-    onProgress?.({ bytesRead: 10, totalBytes: 10, linesIndexed: 4 });
-    index.totalLines = 4;
-    index.totalBytes = 10;
-  },
-};
-
-function writerOf(run: (onProgress: Progress, beforeRename: () => Promise<void>) => Promise<ReplaceResult>): ReplaceWriter {
-  return { replaceAll: (_path, _query, onProgress, beforeRename) => run(onProgress, beforeRename) };
-}
-
-async function replaceAllWith(writer: ReplaceWriter, accept: boolean) {
-  const harness = await openSession(["a", "b"]);
-  const asked: string[] = [];
-  const confirmation = {
-    confirm: async (searched: string, replacement: string) => {
-      asked.push(`${searched}>${replacement}`);
-      return accept;
-    },
-  };
-  return { ...harness, asked, useCase: new ReplaceAll(harness.context, writer, reindexer, confirmation) };
+function errno(code: string): Error {
+  return Object.assign(new Error(`${code}: system message\n    at stack`), { code });
 }
 
 describe("ReplaceAll", () => {
-  it("leaves the file alone when the user declines", async () => {
-    let ran = false;
-    const { posted, asked, useCase } = await replaceAllWith(
-      writerOf(async () => {
-        ran = true;
-        return { replacements: 0 };
-      }),
-      false,
-    );
-    await useCase.confirmThenRun(query);
-    expect(asked).toEqual(["a>b"]);
-    expect(ran).toBe(false);
-    expect(posted).toEqual([{ type: "replaceCancelled" }]);
+  it("asks first, then rewrites the file and hands its new index over", async () => {
+    const harness = await wiredSession(["foo bar", "foo"]);
+    const { session, file, posted, asked, replaceEngine, useCases } = harness;
+    harness.settings.durable = true;
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    expect(asked).toEqual(["foo"]);
+    expect(file.lines).toEqual(["baz bar", "baz"]);
+    expect(posted[0]).toEqual({ type: "replaceProgress", bytesProcessed: 0, totalBytes: 12, replacements: 0 });
+    expect(eventsOf(posted, "replaceDone")).toEqual([{ type: "replaceDone", replacements: 2, totalLines: 2, totalBytes: 12, rev: 1, seen: 0 }]);
+    expect([session.overlayEpoch, session.lineEpoch, session.gate.closed, file.opened]).toEqual([1, 0, false, 2]);
+    expect([replaceEngine.hooks[0].durable, replaceEngine.hooks[0].abort]).toEqual([true, session.lifetime]);
   });
 
-  it("refuses while edits are unsaved", async () => {
-    const { session, posted, useCase } = await replaceAllWith(writerOf(async () => ({ replacements: 1 })), true);
-    session.overlay.setLine(0, "x");
-    await useCase.confirmThenRun(query);
+  it("moves the line epoch when the line count changed", async () => {
+    const { session, useCases } = await wiredSession(["foo", "x"]);
+    await useCases.replaceAll.confirmThenRun({ ...query, replacement: "a\nb" }, "replaceAll");
+    expect([session.index.totalLines, session.lineEpoch]).toEqual([3, 1]);
+  });
+
+  it("leaves the file and the revision alone when nothing matches", async () => {
+    const { session, file, posted, useCases } = await wiredSession(["bar"]);
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    expect(eventsOf(posted, "replaceDone")).toEqual([{ type: "replaceDone", replacements: 0, totalLines: 1, totalBytes: 4, rev: 0, seen: 0 }]);
+    expect([session.rev, file.mtimeMs, file.opened]).toEqual([0, 1000, 1]);
+  });
+
+  it("does nothing the user did not confirm, nor on a malformed message", async () => {
+    const { posted, answers, replaceEngine, useCases } = await wiredSession(["foo"]);
+    answers.confirm = false;
+    await useCases.replaceAll.confirmThenRun(query, "replaceAll");
+    await useCases.replaceAll.confirmThenRun(null, "confirmReplaceAll");
+    await useCases.replaceAll.confirmThenRun(null, "replaceAll");
     expect(posted).toEqual([
-      { type: "replaceError", message: "Save your pending changes (Ctrl+S) before running Replace All." },
+      { type: "replaceCancelled" },
+      { type: "replaceCancelled" },
+      { type: "replaceError", message: "Invalid query or replacement." },
     ]);
+    expect(replaceEngine.hooks).toEqual([]);
   });
 
-  it("rewrites with the file closed for the rename, then indexes it again", async () => {
-    let openAtRename = true;
-    const { session, posted, useCase } = await replaceAllWith(
-      writerOf(async (onProgress, beforeRename) => {
-        onProgress(0, 10, 0);
-        onProgress(0, 10, 0);
-        onProgress(5, 10, 2);
-        await beforeRename();
-        openAtRename = session.reader !== undefined;
-        onProgress(10, 10, 3);
-        return { replacements: 3 };
-      }),
-      true,
-    );
-    await useCase.confirmThenRun(query);
-    expect(openAtRename).toBe(false);
-    expect(posted).toEqual([
-      { type: "replaceProgress", bytesProcessed: 0, totalBytes: 10, replacements: 0 },
-      { type: "replaceProgress", bytesProcessed: 5, totalBytes: 10, replacements: 2 },
-      { type: "replaceProgress", bytesProcessed: 10, totalBytes: 10, replacements: 3 },
-      { type: "replaceStage", stage: "reindex" },
-      { type: "replaceProgress", stage: "reindex", bytesProcessed: 0, totalBytes: 10 },
-      { type: "replaceProgress", stage: "reindex", bytesProcessed: 10, totalBytes: 10 },
-      { type: "replaceDone", replacements: 3, totalLines: 4, totalBytes: 10 },
+  it("refuses to run over unsaved edits, or for a closed document", async () => {
+    const { session, posted, replaceEngine, useCases } = await wiredSession(["foo"]);
+    session.overlay.setLine(0, "edited");
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    expect(posted).toEqual([{ type: "replaceError", message: "Save your pending changes (Ctrl+S) before running Replace All." }]);
+    session.dispose();
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    expect(last(posted)).toEqual({ type: "replaceCancelled" });
+    expect(replaceEngine.hooks).toEqual([]);
+  });
+
+  it("says why a rewrite failed, in plain words, and reopens the file", async () => {
+    const { session, file, posted, replaceEngine, useCases } = await wiredSession(["foo"]);
+    replaceEngine.commitFailure = errno("ENOSPC");
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    replaceEngine.commitFailure = undefined;
+    replaceEngine.failure = errno("EACCES");
+    await useCases.replaceAll.confirmThenRun(query, "confirmReplaceAll");
+    expect(eventsOf(posted, "replaceError").map((event) => event.message)).toEqual([
+      "Not enough free disk space to write the file (ENOSPC). The original file is unchanged.",
+      "Permission denied: the file or its folder is read-only (EACCES).",
     ]);
-    expect(session.reader).toBeDefined();
-  });
-
-  it("reports a failure and opens the file again", async () => {
-    const { session, posted, useCase } = await replaceAllWith(
-      writerOf(async (_onProgress, beforeRename) => {
-        await beforeRename();
-        throw new Error("EPERM: operation not permitted, rename\n    at rename");
-      }),
-      true,
-    );
-    await useCase.execute(query);
-    expect(posted).toEqual([{ type: "replaceError", message: "EPERM: operation not permitted, rename" }]);
-    expect(session.reader).toBeDefined();
-  });
-
-  it("still reports when the file cannot be opened again", async () => {
-    const { session, readers, posted, useCase } = await replaceAllWith(
-      writerOf(async (_onProgress, beforeRename) => {
-        await beforeRename();
-        readers.failOpen = true;
-        throw new Error("disk full");
-      }),
-      true,
-    );
-    await useCase.execute(query);
-    expect(posted).toEqual([{ type: "replaceError", message: "disk full" }]);
-    expect(session.reader).toBeUndefined();
+    expect([file.lines, session.gate.closed, session.reader?.closed, file.opened]).toEqual([["foo"], false, false, 2]);
   });
 });

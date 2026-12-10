@@ -24,6 +24,23 @@ each GitHub Release carries the section of its version.
   settings follow the display language of VS Code: English, French, German,
   Spanish, Japanese or Simplified Chinese. A few status messages now read
   differently, such as “Saved (2048.0 MB)”.
+- **Saving is safer.** A file another program changed since you opened it
+  is no longer overwritten: Maximus tells you instead. Saves keep the
+  file's permissions and owner, write through links to the real file,
+  refuse a read-only file, keep each line's own line ending and the final
+  line break, and no longer fail on Windows with a permission error.
+- **A new setting can wait for the disk.** With *Durable Save* on, a
+  rewritten file is physically on the disk before it replaces the
+  original, so a power cut right after a save cannot damage it. Saves of
+  large files take longer, so it is off by default.
+- **What you type always lands where you see it.** Keys typed while the
+  file is saved or replaced, or right after an undo, no longer land on the
+  wrong line: when the text changed meanwhile, the view reloads instead.
+  Lines longer than 64 KB, shown cut, can only be replaced or deleted
+  whole, so their hidden part is never lost.
+- **Large files open, search and save faster, in less memory.** Replace All
+  no longer slows VS Code down, and a save that adds or removes lines no
+  longer reads the whole file a second time.
 - **The first lines of a very large file show when it opens.** On files of
   more than about 1.6 million lines, the first twenty lines stayed hidden
   above the top of the editor.
@@ -33,6 +50,10 @@ each GitHub Release carries the section of its version.
   out of memory and stop the extension on files of several gigabytes.
 - **Search always highlights the match it lands on.** On large files the
   match was sometimes left unmarked after a search.
+- **Search says when it stops counting.** When a search finds more results
+  than Maximus can keep, the count ends with “+” instead of filling the
+  memory. Regular expression searches no longer miss matches in large
+  files, and whole word searches no longer skip some matches.
 - **Undo puts back the right text.** Undoing a change on a line just below
   a line you added could restore the wrong text.
 - **Save As keeps the lines you add at the end of a file.** They were left

@@ -17,7 +17,7 @@ function isReadySignal(message: unknown): boolean {
 export class MaximusEditorProvider implements vscode.CustomEditorProvider<MaximusDocument> {
   static readonly viewType = "maximus.editor";
   private readonly changes: DocumentChanges = new vscode.EventEmitter();
-  readonly onDidChangeCustomDocument = this.changes.event;
+  readonly onDidChangeCustomDocument = this.changes.event as vscode.Event<vscode.CustomDocumentEditEvent<MaximusDocument>>;
 
   static register(context: vscode.ExtensionContext): vscode.Disposable {
     const provider = new MaximusEditorProvider(context.extensionUri, createHostPorts());
@@ -32,10 +32,12 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     private readonly ports: HostPorts,
   ) {}
 
-  async openCustomDocument(uri: vscode.Uri): Promise<MaximusDocument> {
+  async openCustomDocument(uri: vscode.Uri, openContext: vscode.CustomDocumentOpenContext): Promise<MaximusDocument> {
     const { settings, readers } = this.ports;
     const session = new DocumentSession(uri.fsPath, basename(uri.fsPath), settings.indexEveryNLines(), readers);
-    return new MaximusDocument(uri, session, this.changes, this.ports);
+    const document = new MaximusDocument(uri, session, this.changes, this.ports);
+    if (openContext.backupId) await document.useCases.keep.loadBackup(openContext.backupId);
+    return document;
   }
 
   /** Returns at once and indexes in the background: awaiting here would
@@ -45,17 +47,19 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     const bufferLines = this.ports.settings.bufferLines();
     const mediaRoot = vscode.Uri.joinPath(this.extensionUri, "media");
     panel.webview.options = { enableScripts: true, localResourceRoots: [mediaRoot] };
-    const router = new WebviewRouter(session, useCases, this.ports.translator);
+    const router = new WebviewRouter(document.context, useCases);
     let ready = () => undefined as void;
     const webviewReady = new Promise<void>((resolve) => (ready = resolve));
     const subscription = panel.webview.onDidReceiveMessage((message: unknown) => {
       if (isReadySignal(message)) return ready();
       router.dispatch(message).catch((error: unknown) => console.error("Maximus:", error));
     });
-    session.channel = new VscodeWebviewChannel(panel.webview);
+    const channel = new VscodeWebviewChannel(panel.webview);
+    session.channel = channel;
     panel.onDidDispose(() => {
       subscription.dispose();
-      session.channel = undefined;
+      // A newer panel may show the document by now.
+      if (session.channel === channel) session.channel = undefined;
     });
     const { fileName } = session;
     const text = translateWebviewText((english) => this.ports.translator.t(english));
@@ -69,11 +73,11 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
   }
 
   saveCustomDocumentAs(document: MaximusDocument, destination: vscode.Uri): Promise<void> {
-    return document.useCases.keep.saveAs(destination.fsPath);
+    return document.useCases.save.saveAs(destination.fsPath);
   }
 
-  async revertCustomDocument(document: MaximusDocument): Promise<void> {
-    document.useCases.keep.revert();
+  revertCustomDocument(document: MaximusDocument): Promise<void> {
+    return document.useCases.keep.revert();
   }
 
   async backupCustomDocument(

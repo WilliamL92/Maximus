@@ -13,8 +13,8 @@ scoped files of `.github/instructions/`.
 This is a VS Code extension that opens 100+ GB text files. **Performance is
 the product** (ADR 0009):
 
-1. **No O(file size) work on the extension host's main thread.** Indexing and
-   search run in `worker_threads` (`src/adapters/workers/`).
+1. **No O(file size) work on the extension host's main thread.** Indexing,
+   search and Replace All run in `worker_threads` (`src/adapters/workers/`).
 2. **No whole-file allocation.** `SparseLineIndex` keeps one offset per
    `indexEveryNLines` lines, `EditOverlay` only edited lines, the webview only
    the lines around its viewport.
@@ -23,14 +23,21 @@ the product** (ADR 0009):
 4. **Transferable typed arrays** between workers and the host.
 5. **Throttled progress**: per mille or 80 ms.
 6. **Saves touch what changed**: in place when byte lengths hold, otherwise a
-   surgical rewrite; the index is shifted (`patchSparseIndex`) when no line
-   was added or removed.
+   binary rewrite (16 MB ping-pong buffers, no decoding) into a temporary
+   file renamed over the original; the index is patched
+   (`patchSparseIndex`, lines added and removed included), not rebuilt.
+   Every change to a document goes through its queue, and every handle on
+   the file is released before the rename (Windows).
 7. **Compressed scrollbar** above 30 million pixels: all scroll arithmetic
    goes through the webview domain's mapping.
 8. **Security**: CSP nonce from `crypto.randomBytes`; temporary files
-   `<file>.maximus-tmp-<ts>-<random>` opened with `'wx'` and removed on error;
-   every webview message validated by `WebviewRouter`; errors to the webview
-   through `safeErrorMessage` (`security` skill).
+   `<file>.maximus-tmp-<ts>-<random>` opened with `'wx'`, owner only, given
+   the file's mode and owner, removed on error; every webview message
+   validated by `WebviewRouter`; errors to the webview through
+   `safeErrorMessage`; user regexes only in workers; a file another program
+   rewrote since it was indexed is never written over (`security` skill).
+9. **Edits name their text**: an edit carries the revision and the text it
+   was made on, and the host refuses any other (ADR 0014).
 
 And the engineering standard: hexagonal layers checked by `tools/quality`,
 classes behind ports, at most 150 lines a file, comments only for a why, no

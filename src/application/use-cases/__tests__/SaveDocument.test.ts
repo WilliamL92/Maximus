@@ -1,82 +1,97 @@
 import { describe, expect, it } from "vitest";
-import { eventsOf, openSession } from "../../__tests__/fakes";
-import { OverlayWriter, SaveOutcome } from "../../ports/DocumentWriters";
-import { IndexBuilder } from "../../ports/IndexBuilder";
-import { SaveDocument } from "../SaveDocument";
+import { eventsOf } from "../../__tests__/fakes";
+import { wiredSession } from "../../__tests__/wired-session";
 
-function writerOf(outcome: SaveOutcome | Error): OverlayWriter & { saves: number } {
-  const writer = {
-    saves: 0,
-    async save(_path: string, _overlay: unknown, _index: unknown, onProgress: (done: number, total: number) => void) {
-      writer.saves++;
-      onProgress(0, 100);
-      onProgress(0, 100);
-      onProgress(100, 100);
-      if (outcome instanceof Error) throw outcome;
-      return outcome;
-    },
-    sizeOf: async () => 42,
-  };
-  return writer;
-}
+const changedOnDisk =
+  'The file was changed on disk by another program since it was opened, so the pending edits cannot be applied safely. Run "File: Revert File" to reload it.';
 
-const rebuilder: IndexBuilder = {
-  build: async (_path, index) => {
-    index.totalLines = 7;
-    index.totalBytes = 70;
-  },
-};
-
-async function dirtySession() {
-  const harness = await openSession(["a", "b"]);
-  harness.session.overlay.setLine(0, "x");
+async function edited(lines: string[]) {
+  const harness = await wiredSession(lines);
+  await harness.useCases.editLine.execute({ line: 0, content: "EDITED" }, 0);
+  harness.posted.length = 0;
   return harness;
 }
 
 describe("SaveDocument", () => {
-  it("skips a document without edits", async () => {
-    const { posted, context } = await openSession(["a"]);
-    const writer = writerOf({ inPlace: true, shifts: null });
-    await new SaveDocument(context, writer, rebuilder).execute();
-    expect(writer.saves).toBe(0);
-    expect(posted).toEqual([]);
+  it("writes the edits, reads the file back, and tells the webview", async () => {
+    const { session, file, posted, writer, settings, useCases } = await edited(["a", "b"]);
+    settings.durable = true;
+    await useCases.save.execute();
+    expect(file.lines).toEqual(["EDITED", "b"]);
+    expect(writer.saves[0].durable).toBe(true);
+    expect(posted.map((event) => event.type)).toEqual(["saveStart", "saveProgress", "saveProgress", "saveStage", "saved"]);
+    expect(eventsOf(posted, "saved")).toEqual([{ type: "saved", totalLines: 2, totalBytes: 9, rev: 1, seen: 1 }]);
+    expect([session.overlay.isDirty(), session.overlayEpoch, session.lineEpoch, session.gate.closed, file.opened]).toEqual([false, 1, 1, false, 2]);
   });
 
-  it("keeps the index when the edits fit in place", async () => {
-    const { session, readers, posted, context } = await dirtySession();
-    const { totalBytes } = session.index;
-    await new SaveDocument(context, writerOf({ inPlace: true, shifts: null }), rebuilder).execute();
-    expect(posted).toEqual([
-      { type: "saveStart", totalBytes },
-      { type: "saveProgress", bytesProcessed: 0, totalBytes: 100 },
-      { type: "saveProgress", bytesProcessed: 100, totalBytes: 100 },
-      { type: "saved", totalLines: 2, totalBytes },
+  it("keeps or patches the index when the save allows it", async () => {
+    const inPlace = await edited(["a", "b"]);
+    inPlace.writer.outcome = { inPlace: true };
+    await inPlace.useCases.save.execute();
+    expect(eventsOf(inPlace.posted, "saved")).toEqual([{ type: "saved", totalLines: 2, totalBytes: 4, rev: 0, seen: 1 }]);
+    const patched = await edited(["a", "b"]);
+    patched.writer.outcome = { shifts: [{ start: 0, end: 1, deltaBytes: 5, deltaLines: 0 }] };
+    await patched.useCases.save.execute();
+    expect(eventsOf(patched.posted, "saved")).toEqual([{ type: "saved", totalLines: 2, totalBytes: 9, rev: 0, seen: 1 }]);
+    expect([patched.indexBuilder.builds, patched.session.lineEpoch]).toEqual([0, 0]);
+  });
+
+  it("has nothing to do without edits", async () => {
+    const { posted, writer, useCases } = await wiredSession(["a"]);
+    await useCases.save.execute();
+    expect([posted, writer.saves]).toEqual([[], []]);
+  });
+
+  it("refuses to write over a file another program changed", async () => {
+    const { file, posted, probe, useCases } = await edited(["a", "b"]);
+    probe.same = false;
+    await expect(useCases.save.execute()).rejects.toThrow("changed on disk");
+    file.lines = ["a"];
+    probe.same = true;
+    await expect(useCases.save.execute()).rejects.toThrow("changed on disk");
+    expect(eventsOf(posted, "saveError")).toEqual([
+      { type: "saveError", message: changedOnDisk },
+      { type: "saveError", message: changedOnDisk },
     ]);
-    expect(session.overlay.isDirty()).toBe(false);
-    expect([readers.opened, readers.closed]).toEqual([2, 1]);
   });
 
-  it("shifts the index when only lines were rewritten", async () => {
-    const { session, posted, context } = await dirtySession();
-    session.index.eofOffset = 10;
-    await new SaveDocument(context, writerOf({ inPlace: false, shifts: [{ fromOffset: 2, deltaBytes: 3 }] }), rebuilder).execute();
-    expect(session.index.eofOffset).toBe(13);
-    expect(eventsOf(posted, "saved")).toEqual([{ type: "saved", totalLines: 2, totalBytes: 42 }]);
+  it("takes in a last line completed on disk, unless it is the one edited", async () => {
+    const { session, file, posted, useCases } = await wiredSession(["a", "unfini"]);
+    session.index.install({ anchorLines: [0], anchorOffsets: [0], newlineCount: 1, size: 8, endsWithNewline: false });
+    file.lines = ["a", "unfinished"];
+    await useCases.editLine.execute({ line: 0, content: "A" }, 0);
+    await useCases.save.execute();
+    expect(file.lines).toEqual(["A", "unfinished"]);
+    expect(eventsOf(posted, "saveStage")).toHaveLength(2);
+    session.index.install({ anchorLines: [0], anchorOffsets: [0], newlineCount: 1, size: 8, endsWithNewline: false });
+    file.lines = ["A", "unfinished line"];
+    await useCases.editLine.execute({ line: 1, content: "changed" }, session.rev);
+    await expect(useCases.save.execute()).rejects.toThrow("changed on disk");
   });
 
-  it("rebuilds the index when lines were added or removed", async () => {
-    const { posted, context } = await dirtySession();
-    await new SaveDocument(context, writerOf({ inPlace: false, shifts: null }), rebuilder).execute();
-    expect(eventsOf(posted, "saveStage")).toEqual([{ type: "saveStage", stage: "reindex" }]);
-    expect(eventsOf(posted, "saved")).toEqual([{ type: "saved", totalLines: 7, totalBytes: 70 }]);
+  it("says why a write failed and gives the file back", async () => {
+    const { session, file, posted, writer, useCases } = await edited(["a"]);
+    writer.commitFailure = Object.assign(new Error("EBUSY: locked"), { code: "EBUSY" });
+    await expect(useCases.save.execute()).rejects.toThrow("EBUSY");
+    expect(eventsOf(posted, "saveError")).toEqual([{ type: "saveError", message: "The file could not be replaced: operation not permitted (EBUSY)." }]);
+    expect([session.overlay.isDirty(), session.gate.closed, file.opened]).toEqual([true, false, 2]);
   });
 
-  it("reports a failed save, keeps the edits and the file readable, and rethrows", async () => {
-    const { session, posted, context } = await dirtySession();
-    const failure = new Error("EPERM: operation not permitted\n    at rename");
-    await expect(new SaveDocument(context, writerOf(failure), rebuilder).execute()).rejects.toBe(failure);
-    expect(eventsOf(posted, "saveError")).toEqual([{ type: "saveError", message: "EPERM: operation not permitted" }]);
-    expect(session.overlay.isDirty()).toBe(true);
-    expect(await session.readOriginalLine(1)).toBe("b");
+  it("empties the index when the saved file cannot be read back", async () => {
+    const { session, posted, indexBuilder, useCases } = await edited(["a"]);
+    indexBuilder.failure = new Error("EIO: i/o error");
+    await useCases.save.execute();
+    expect(eventsOf(posted, "error")).toEqual([{ type: "error", message: "The file was saved, but could not be read back (EIO: i/o error). Reopen it." }]);
+    expect(session.index.totalLines).toBe(0);
+  });
+
+  it("saves as a copy, the document going back to its own file", async () => {
+    const { session, file, posted, writer, useCases } = await edited(["a"]);
+    await useCases.save.saveAs("/files/copy.log");
+    expect([writer.copies.get("/files/copy.log"), file.lines, session.overlay.isDirty()]).toEqual([["EDITED"], ["a"], false]);
+    expect(eventsOf(posted, "editRangeApplied")).toEqual([{ type: "editRangeApplied", undone: true, totalLines: 1, rev: 1, seen: 1 }]);
+    await useCases.editLine.execute({ line: 0, content: "again" }, 1);
+    await useCases.save.saveAs(session.filePath);
+    expect(file.lines).toEqual(["again"]);
   });
 });

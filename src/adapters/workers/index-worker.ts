@@ -1,5 +1,7 @@
-import { open } from "node:fs/promises";
+import { closeSync, openSync, readSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
+import { AnchorScanner } from "../bytes/AnchorScanner";
+import { ScanBuffer } from "../bytes/ScanBuffer";
 import { chunkBytes } from "./scan-range";
 import { errorText, IndexJob, IndexWorkerMessage } from "./worker-jobs";
 
@@ -9,53 +11,37 @@ function post(message: IndexWorkerMessage, transfer: ArrayBuffer[] = []): void {
   parentPort?.postMessage(message, transfer);
 }
 
-/** The start of every line whose line feed lies in the segment, in a
- *  buffer that doubles when full. */
-class LineStarts {
-  private starts: Float64Array<ArrayBuffer>;
-  count = 0;
-
-  constructor(estimate: number) {
-    this.starts = new Float64Array(Math.max(64, estimate | 0));
-  }
-
-  push(offset: number): void {
-    if (this.count >= this.starts.length) {
-      const grown = new Float64Array(this.starts.length * 2);
-      grown.set(this.starts);
-      this.starts = grown;
-    }
-    this.starts[this.count++] = offset;
-  }
-
-  trimmed(): Float64Array<ArrayBuffer> {
-    return this.starts.slice(0, this.count);
-  }
-}
-
-/** A line feed is one byte that never occurs inside a UTF-8 character, so
- *  counting needs no alignment on line boundaries. */
-async function index(): Promise<void> {
-  const file = await open(job.filePath, "r");
+/** Counts the line feeds of the share and keeps one anchor every `step`
+ *  of them: a line feed is one byte that never occurs inside a UTF-8
+ *  character, so no alignment on lines is needed. Memory: one reused
+ *  4 MB buffer and one number per `step` lines (recording every line start
+ *  took 8 bytes a line, ~10 GB for a 100 GB log). The reads are
+ *  synchronous on purpose: this thread does nothing else, and libuv's pool
+ *  of 4 threads stays free for the extension host. */
+function index(): void {
+  const descriptor = openSync(job.filePath, "r");
   try {
-    const starts = new LineStarts(job.estimatedLines);
-    const buffer = Buffer.allocUnsafe(Math.min(chunkBytes, job.endByte - job.startByte));
+    const buffer = new ScanBuffer(Math.min(chunkBytes, job.endByte - job.startByte));
+    const scanner = new AnchorScanner(job.step);
     let lastByte = 0;
     let position = job.startByte;
     while (position < job.endByte) {
-      const want = Math.min(buffer.length, job.endByte - position);
-      const { bytesRead } = await file.read(buffer, 0, want, position);
+      const bytesRead = readSync(descriptor, buffer.bytes, 0, Math.min(buffer.bytes.length, job.endByte - position), position);
       if (bytesRead === 0) break;
-      for (let i = 0; i < bytesRead; i++) if (buffer[i] === 0x0a) starts.push(position + i + 1);
-      lastByte = buffer[bytesRead - 1];
+      scanner.scan(buffer, 0, bytesRead, position);
+      lastByte = buffer.bytes[bytesRead - 1];
       position += bytesRead;
       post({ type: "progress", bytesProcessed: position - job.startByte });
     }
-    const lineStarts = starts.trimmed();
-    post({ type: "done", count: starts.count, lastByte, lineStarts }, [lineStarts.buffer]);
+    const anchors = Float64Array.from(scanner.anchors);
+    post({ type: "done", count: scanner.count, lastByte, anchors }, [anchors.buffer]);
   } finally {
-    await file.close();
+    closeSync(descriptor);
   }
 }
 
-index().catch((error: unknown) => post({ type: "error", message: errorText(error) }));
+try {
+  index();
+} catch (error) {
+  post({ type: "error", message: errorText(error) });
+}

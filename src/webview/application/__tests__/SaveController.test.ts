@@ -30,16 +30,31 @@ describe("SaveController", () => {
     expect(h.status.saving).toBe(webviewText.reindexing);
   });
 
-  it("reloads the saved file", () => {
+  it("reloads the file the host read again after the save", () => {
     const h = readyHarness(100, numberedLines(12));
     h.editor.receive({ type: "dirty", dirty: true });
     h.editor.receive({ type: "saveStart", totalBytes: 10 });
-    h.editor.receive({ type: "saved", totalLines: 80, totalBytes: 1024 * 1024 });
+    h.editor.receive({ type: "saved", totalLines: 80, totalBytes: 1024 * 1024, rev: 1, seen: 0 });
     expect([h.status.saving, h.status.dirty]).toEqual([null, ""]);
     expect(h.status.status).toBe(formatText(webviewText.saved, "1.0"));
-    expect(h.viewport.spacer).toBe(80 * 18);
+    expect([h.viewport.spacer, h.lines.gutterFor, h.state.sync.rev]).toEqual([80 * 18, 80, 1]);
     expect(h.state.lines.get(0)).toBeUndefined();
     expect(h.host.ofType("requestLines")).toHaveLength(1);
+  });
+
+  it("keeps the lines shown after a save of the same revision, read again in the background", () => {
+    const h = readyHarness(100, numberedLines(12));
+    h.state.lines.set(40, "far");
+    h.editor.receive({ type: "saved", totalLines: 100, totalBytes: 1024, rev: 0, seen: 0 });
+    expect([h.state.lines.get(3), h.state.lines.get(11), h.state.lines.get(40)]).toEqual(["line 3", "line 11", undefined]);
+    expect(h.host.ofType("requestLines")).toEqual([{ type: "requestLines", start: 0, end: 12, requestId: 2 }]);
+  });
+
+  it("keeps its own line count when edits crossed the save on the wire", () => {
+    const h = readyHarness(100, numberedLines(12));
+    h.state.sync.editsSent = 1;
+    h.editor.receive({ type: "saved", totalLines: 40, totalBytes: 1024, rev: 0, seen: 0 });
+    expect(h.state.lines.totalLines).toBe(100);
   });
 
   it("shows a failed save", () => {

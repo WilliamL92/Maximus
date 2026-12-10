@@ -21,6 +21,23 @@ export class CaretController {
     this.set(pos, extend, false, false);
   }
 
+  /** Puts the caret at `pos` and scrolls to it. */
+  placeAndReveal(pos: TextPosition): void {
+    this.set(pos, false, false, true);
+  }
+
+  /** Keeps the caret and the selection inside a file that got shorter. */
+  clampToFile(): void {
+    const { caret, lines } = this.context.state;
+    if (lines.totalLines === 0) {
+      caret.head = null;
+      caret.anchor = null;
+      return;
+    }
+    if (caret.head && caret.head.line >= lines.totalLines) caret.head = { line: lines.totalLines - 1, col: 0 };
+    if (caret.anchor && caret.anchor.line >= lines.totalLines) caret.anchor = null;
+  }
+
   moveLines(delta: number, extend: boolean): void {
     const { caret, lines } = this.context.state;
     this.set(lineTarget(this.head.line, delta, caret.preferCol, lines), extend, true, true);

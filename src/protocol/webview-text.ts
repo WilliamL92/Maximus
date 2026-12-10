@@ -26,13 +26,13 @@ export const webviewText = {
   found: "{0} found",
   noResults: "No results",
   hitPosition: "{0} / {1}",
+  tooManyHits: "Too many results: only the first ones are listed.",
   waitingForIndexing: "Waiting for indexing…",
   replacePlaceholder: "Replace with…",
   replaceAll: "Replace All",
   confirming: "Confirming…",
   replacingPercent: "Replacing… {0}%",
   replacingPercentCount: "Replacing… {0}% ({1})",
-  reindexingPercent: "Reindexing… {0}%",
   replacements: "{0} replacement(s)",
   replaceLock:
     "Replace in progress: editing is disabled until it ends, to avoid conflicts. " +

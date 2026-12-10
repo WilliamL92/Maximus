@@ -2,12 +2,20 @@ import { RangeEdit, TextPosition, TextRange } from "./TextPosition";
 
 const keepLines = 2000;
 
+/** Lines asked for, and the numbering they were asked in. */
+export interface LineRequest {
+  start: number;
+  end: number;
+  epoch: number;
+}
+
 /** The file as the webview knows it: its line count and a window of lines
  *  around the view, never the whole file. */
 export class LineCache {
   totalLines = 0;
   private lines = new Map<number, string>();
   private readonly inFlight = new Set<number>();
+  private readonly pending = new Map<number, LineRequest>();
 
   get(line: number): string | undefined {
     return this.lines.get(line);
@@ -37,15 +45,23 @@ export class LineCache {
     if (runStart >= 0) request(runStart, end);
   }
 
-  markRequested(start: number, end: number): void {
-    for (let line = start; line < end; line++) this.inFlight.add(line);
+  request(requestId: number, request: LineRequest): void {
+    this.pending.set(requestId, request);
+    for (let line = request.start; line < request.end; line++) this.inFlight.add(line);
   }
 
-  receive(start: number, lines: readonly string[]): void {
-    for (let i = 0; i < lines.length; i++) {
-      this.lines.set(start + i, lines[i]);
-      this.inFlight.delete(start + i);
-    }
+  /** The request an answer is for, now settled; none when the answer is
+   *  not for one of ours. */
+  settle(requestId: number): LineRequest | undefined {
+    const request = this.pending.get(requestId);
+    this.pending.delete(requestId);
+    return request;
+  }
+
+  /** The whole range is answered, even with fewer lines back (the end of
+   *  the file): nothing may stay in flight forever. */
+  landed(request: LineRequest): void {
+    for (let line = request.start; line < request.end; line++) this.inFlight.delete(line);
   }
 
   invalidate(line: number): void {
@@ -53,9 +69,19 @@ export class LineCache {
     this.inFlight.delete(line);
   }
 
+  /** Answers on their way are obsolete: their lines may be asked again. */
+  forgetInFlight(): void {
+    this.inFlight.clear();
+  }
+
   clear(): void {
     this.lines.clear();
     this.inFlight.clear();
+  }
+
+  /** Forgets every line outside [start, end). */
+  keepOnly(start: number, end: number): void {
+    for (const line of this.lines.keys()) if (line < start || line >= end) this.lines.delete(line);
   }
 
   /** Drops the lines far from [start, end) once past `keepLines`, except

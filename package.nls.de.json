@@ -5,5 +5,6 @@
   "config.bufferLines": "Außerhalb des sichtbaren Bereichs vorgeladene Zeilen (oben und unten).",
   "config.autoOpenThresholdMB": "Dateigröße (MB), ab der Maximus vorgeschlagen wird.",
   "config.maxHitsInWebview": "Höchstzahl der Suchergebnisse, die zur Navigation und Hervorhebung an die Ansicht gesendet werden. Darüber hinaus bleibt die Gesamtzahl genau, aber nur die ersten Treffer sind ansteuerbar (verhindert, dass die Ansicht bei Dateien von mehreren GB zu viel Speicher belegt).",
-  "config.searchWorkers": "Anzahl der Worker-Threads für Suchen und Ersetzen. 0 = automatisch (verwendet os.availableParallelism()). 1 = ein einziger Thread. Begrenzt auf die Anzahl der verfügbaren Kerne."
+  "config.searchWorkers": "Anzahl der Worker-Threads für Suchen und Ersetzen. 0 = automatisch (verwendet os.availableParallelism()). 1 = ein einziger Thread. Begrenzt auf die Anzahl der verfügbaren Kerne.",
+  "config.durableSave": "Warten, bis eine neu geschriebene Datei physisch auf dem Datenträger liegt, bevor sie das Original ersetzt (Speichern, Speichern unter, Alle ersetzen). Ein Stromausfall direkt nach dem Speichern kann dann nie eine beschädigte Datei hinterlassen, aber das Speichern dauert so lange, wie das physische Schreiben der ganzen Datei braucht."
 }

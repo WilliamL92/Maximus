@@ -49,13 +49,15 @@ await timed("200 reads", async () => {
 });
 
 const middle = Math.floor(ready.totalLines / 2);
+const edit = (message) => editor.request({ ...message, rev: editor.revision() }, (event) => event.type === "dirty");
 const [original] = await readLines(middle, middle + 1);
-const edit = (message) => editor.request(message, (event) => event.type === "dirty");
-await edit({ type: "edit", line: middle, content: [...original].reverse().join("") });
+await edit({ type: "edit", line: middle, content: [...original].reverse().join(""), prev: original });
 await timed("save in place", editor.save);
-await edit({ type: "edit", line: middle + 10, content: "short" });
+const [shortened] = await readLines(middle + 10, middle + 11);
+await edit({ type: "edit", line: middle + 10, content: "short", prev: shortened });
 await timed("save surgical", editor.save);
-const split = { fromLine: middle + 20, fromCol: 3, toLine: middle + 20, toCol: 3 };
+const [toSplit] = await readLines(middle + 20, middle + 21);
+const split = { fromLine: middle + 20, fromCol: 3, toLine: middle + 20, toCol: 3, expectFrom: toSplit };
 await edit({ type: "editRange", ...split, replacement: "\nsplit\n", requestId: ++requestId });
 await timed("save line count", editor.save);
 

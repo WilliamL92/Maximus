@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Caret } from "../Caret";
 import { LineCache } from "../LineCache";
+import { fill } from "./cache-fixture";
 
 function spansOf(caret: Caret, start: number, end: number, lines: LineCache): Array<[number, number, number]> {
   const spans: Array<[number, number, number]> = [];
@@ -10,7 +11,7 @@ function spansOf(caret: Caret, start: number, end: number, lines: LineCache): Ar
 
 const lines = new LineCache();
 lines.totalLines = 10;
-lines.receive(0, ["abcd", "", "xyz"]);
+fill(lines, 0, ["abcd", "", "xyz"]);
 
 describe("Caret", () => {
   it("moves without a selection and keeps the column aimed for", () => {

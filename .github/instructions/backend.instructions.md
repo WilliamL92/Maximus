@@ -15,13 +15,14 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
 
 ## Rules
 - **No `*Sync`** filesystem call on the main thread.
-- **No read of a whole file**: `fd.read` loops or `createReadStream` with a
-  bounded buffer.
+- **No read of a whole file**: `FileHandle.read` loops with a bounded,
+  reused buffer.
 - To traverse the file, go through `SparseLineIndex` for boundaries aligned
   on line starts (`domain/index/worker-plan.ts`). Do not re-scan to align.
-- Workers: `new Worker(join(__dirname, "index-worker.js" | "search-worker.js"))`
-  (bundled next to `extension.js`), through `run-workers.ts`, which captures
-  `error` and `exit` and terminates every worker on abort.
+- Workers: `new Worker(join(__dirname, "index-worker.js" | "search-worker.js"
+  | "replace-worker.js"))` (bundled next to `extension.js`), through
+  `run-workers.ts`, which captures `error` and `exit`, terminates every
+  worker on abort and settles only once every thread is gone.
 - Worker → host messages carry typed arrays as **transferables**; allocate a
   fresh buffer for the next batch.
 - Progress: the `domain/progress` gates (per mille or 80 ms) before posting
@@ -31,10 +32,18 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
 - `Buffer.indexOf(needle)` over any byte-by-byte JS loop.
 - Hits live in `HitStore` (typed arrays, 10 bytes a hit), never a `Hit[]`:
   read through `hitsInRange` and `at`, navigate with `navigateHits`.
-- Save: `FsOverlayWriter` tries `saveInPlace` (every edited line keeps its
-  byte length) before `rewriteFile` (surgical rewrite, ping-pong 16 MB
-  buffers). When no line was added or removed, shift the index with
-  `patchSparseIndex` instead of rebuilding it.
+- **One queue per document**: edits, undo, redo, save, Save As, revert and
+  Replace All run in the session's `TaskQueue`, in order; never run one
+  beside it. A rename happens only between `FileAccess.release` and
+  `reacquire` (every handle on the file closed: Windows).
+- Save: `FsOverlayWriter` writes in place (`in-place-save.ts`) when every
+  edit keeps its byte length, otherwise a binary rewrite (`EditedCopy`,
+  ping-pong 16 MB buffers, no decoding) into a temporary file renamed over
+  the file. Then patch the index with `patchSparseIndex` (lines added and
+  removed included) instead of rebuilding it.
+- **Edits name their text**: an `edit` or `editRange` carries the revision
+  and the text it was made on (`EditReplies.admit`); bump the revision
+  (`session.rev`) whenever lines change under the webview.
 - Application code reaches VS Code, the file system and workers only through
   its ports (`application/ports/`); visible words through the `Translator`
   port (`i18n` skill).
@@ -47,8 +56,12 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
 
 ## Security
 - **Temporary files**: `tempPathFor(file)` gives
-  `<file>.maximus-tmp-<Date.now()>-<crypto hex>`; open with `'wx'` (fails on a
-  planted file or link) and `unlink` it on every error path.
+  `<file>.maximus-tmp-<Date.now()>-<crypto hex>`; `createTemp` opens it with
+  `'wx'` (fails on a planted file or link), owner only, gives it the file's
+  mode and owner before the rename and `unlink`s it on every error path. A
+  symbolic link is written through (`resolveWriteTarget`).
+- **A file rewritten by another program** is never written over
+  (`DiskCheck`, `FileProbe.identify`).
 - **Webview messages**: `WebviewRouter` validates every field once, at the
   boundary (`parse-request.ts`): integers in range, strings capped (edits
   8 MiB, query and replacement 64 KiB). Never inside a per-line loop.

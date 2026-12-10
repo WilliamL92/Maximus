@@ -51,7 +51,7 @@ Rules for objects:
 - **Wire field names keep their spelling**: the protocol's fields
   (`requestId`, `totalLines`, `HFV_CONFIG`) are the contract between the
   host and the webview.
-- Booleans read as predicates (`isDirty`, `hasOnlyPatches`).
+- Booleans read as predicates (`isDirty`, `canWriteInPlace`).
 - File names: `PascalCase.ts` (class or type module), `kebab-case.ts`
   otherwise; `.mjs`, `.js`, `.css` in kebab-case.
 

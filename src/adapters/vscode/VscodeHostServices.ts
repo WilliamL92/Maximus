@@ -18,6 +18,10 @@ export class VscodeSettings implements Settings {
   bufferLines(): number {
     return section().get<number>("bufferLines", 20);
   }
+
+  durableSave(): boolean {
+    return section().get<boolean>("durableSave", false) === true;
+  }
 }
 
 export class VscodeTranslator implements Translator {
@@ -26,12 +30,19 @@ export class VscodeTranslator implements Translator {
   }
 }
 
+const maxShownChars = 200;
+
+/** A query of 64 KiB would not fit in a dialog. */
+function ellipsize(text: string): string {
+  return text.length > maxShownChars ? `${text.slice(0, maxShownChars)}…` : text;
+}
+
 /** A modal VS Code dialog: a webview cannot show window.confirm. */
 export class VscodeReplaceConfirmation implements ReplaceConfirmation {
   async confirm(query: string, replacement: string): Promise<boolean> {
     const replaceAll = vscode.l10n.t("Replace All");
     const choice = await vscode.window.showWarningMessage(
-      vscode.l10n.t("Replace all occurrences of “{0}” with “{1}” in the entire file?", query, replacement),
+      vscode.l10n.t("Replace all occurrences of “{0}” with “{1}” in the entire file?", ellipsize(query), ellipsize(replacement)),
       { modal: true, detail: vscode.l10n.t("The operation rewrites the file on disk (streaming, low RAM).") },
       replaceAll,
     );

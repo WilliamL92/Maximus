@@ -1,9 +1,9 @@
+import * as vscode from "vscode";
 import { FsBackupStore } from "../adapters/fs/FsBackupStore";
+import { FsFileProbe } from "../adapters/fs/FsFileProbe";
 import { FsLineReaders } from "../adapters/fs/FsLineReaders";
 import { FsOverlayWriter } from "../adapters/fs/FsOverlayWriter";
 import { FsTempSweeper } from "../adapters/fs/FsTempSweeper";
-import { StreamCopyWriter } from "../adapters/fs/StreamCopyWriter";
-import { StreamReplaceWriter } from "../adapters/fs/StreamReplaceWriter";
 import {
   VscodeReplaceConfirmation,
   VscodeSaveCommand,
@@ -11,11 +11,14 @@ import {
   VscodeTranslator,
 } from "../adapters/vscode/VscodeHostServices";
 import { WorkerIndexBuilder } from "../adapters/workers/WorkerIndexBuilder";
+import { WorkerReplaceEngine } from "../adapters/workers/WorkerReplaceEngine";
 import { WorkerSearchEngine } from "../adapters/workers/WorkerSearchEngine";
+import { OverlayWriter } from "../application/ports/DocumentWriters";
+import { FileProbe } from "../application/ports/FileProbe";
 import { BackupStore, Clock, ReplaceConfirmation, SaveCommand, TempSweeper, Translator } from "../application/ports/HostServices";
-import { CopyWriter, OverlayWriter, ReplaceWriter } from "../application/ports/DocumentWriters";
 import { IndexBuilder } from "../application/ports/IndexBuilder";
 import { LineReaderFactory } from "../application/ports/LineReader";
+import { ReplaceEngine } from "../application/ports/ReplaceEngine";
 import { SearchEngine } from "../application/ports/SearchEngine";
 
 /** Everything the use cases reach the outside world through. */
@@ -23,9 +26,9 @@ export interface HostPorts {
   readers: LineReaderFactory;
   indexBuilder: IndexBuilder;
   searchEngine: SearchEngine;
+  replaceEngine: ReplaceEngine;
   overlayWriter: OverlayWriter;
-  replaceWriter: ReplaceWriter;
-  copier: CopyWriter;
+  probe: FileProbe;
   backups: BackupStore;
   sweeper: TempSweeper;
   confirmation: ReplaceConfirmation;
@@ -41,10 +44,10 @@ export function createHostPorts(): HostPorts {
     readers: new FsLineReaders(` ${translator.t("…[line truncated]")}`),
     indexBuilder: new WorkerIndexBuilder(),
     searchEngine: new WorkerSearchEngine(),
+    replaceEngine: new WorkerReplaceEngine(),
     overlayWriter: new FsOverlayWriter(),
-    replaceWriter: new StreamReplaceWriter(),
-    copier: new StreamCopyWriter(),
-    backups: new FsBackupStore(),
+    probe: new FsFileProbe(),
+    backups: new FsBackupStore((backupId) => vscode.Uri.parse(backupId).fsPath),
     sweeper: new FsTempSweeper(),
     confirmation: new VscodeReplaceConfirmation(),
     saveCommand: new VscodeSaveCommand(),

@@ -25,7 +25,8 @@ words, the page markup):
 - **Webview**: `src/webview/domain/` ← `application/` ← `adapters/`, `ui/`,
   wired by `src/webview/main.ts`.
 - Builds: esbuild bundles `out/extension.js`, `out/index-worker.js`,
-  `out/search-worker.js` and `media/main.js` + `media/main.css`.
+  `out/search-worker.js`, `out/replace-worker.js` and `media/main.js` +
+  `media/main.css`.
 
 ## The engineering standard
 
@@ -66,11 +67,15 @@ Strict TypeScript: no `any`, no non-null `!`, no `@ts-ignore`, no
 - Never `readFile`/`readFileSync` the user's file; never `split("\n")` more
   than a chunk; never store all hits (`HitStore`, `queryHitsRange`).
 - Scans run in workers, one per core, on ranges aligned on index anchors;
-  typed arrays cross threads as transferables.
+  Replace All runs in a worker that returns the new file's anchors; typed
+  arrays cross threads as transferables. Workers open and close the file
+  synchronously.
 - Progress is throttled per mille or to 80 ms, never one message per chunk.
-- Save in place when byte lengths hold; otherwise a surgical rewrite with a
-  ping-pong 16 MB copy; patch the index instead of rebuilding when no line was
-  added or removed.
+- Save in place when byte lengths hold; otherwise a binary rewrite with a
+  ping-pong 16 MB copy; patch the index instead of rebuilding it, lines added
+  and removed included.
+- Every change to a document goes through its `TaskQueue`; every handle on
+  the file is released before a rename (ADR 0014).
 - In the webview, every scroll conversion goes through the domain's scroll
   mapping (compressed above 30 million pixels).
 - Bench a hot-path change against the previous build:
@@ -89,4 +94,8 @@ Strict TypeScript: no `any`, no non-null `!`, no `@ts-ignore`, no
 - Errors reach the webview through `safeErrorMessage` only (first line, at
   most 500 characters, no stack).
 - Temporary files `<file>.maximus-tmp-<ts>-<crypto hex>`, opened with `'wx'`,
-  removed on every error path.
+  owner only, given the file's mode and owner before the rename, removed on
+  every error path; a symbolic link is written through.
+- A file another program rewrote since it was indexed is never written over;
+  an edit carries the revision and the text it was made on (ADR 0014).
+- User regexes run only in workers (search and Replace All).

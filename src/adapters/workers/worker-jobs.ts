@@ -1,4 +1,6 @@
-/** What the main thread hands each worker, and what comes back. */
+import { TempAttrs } from "../fs/temp-attrs";
+
+/* What the main thread hands each worker, and what comes back. */
 
 interface ByteSegment {
   filePath: string;
@@ -8,7 +10,7 @@ interface ByteSegment {
 }
 
 export interface IndexJob extends ByteSegment {
-  estimatedLines: number;
+  step: number;
 }
 
 export interface SearchJob extends ByteSegment {
@@ -19,18 +21,37 @@ export interface SearchJob extends ByteSegment {
   isRegex: boolean;
   regexSource?: string;
   regexFlags?: string;
+  /** Line numbers may not fit in 32 bits: more than 4 billion lines. */
+  wideLines: boolean;
 }
 
 export type IndexWorkerMessage =
   | { type: "progress"; bytesProcessed: number }
-  | { type: "done"; count: number; lastByte: number; lineStarts: Float64Array }
+  | { type: "done"; count: number; lastByte: number; anchors: Float64Array }
   | { type: "error"; message: string };
 
 export type SearchWorkerMessage =
   | { type: "progress"; bytesProcessed: number }
-  | { type: "hits"; workerId: number; count: number; lines: Int32Array; cols: Int32Array; lens: Int16Array }
+  | { type: "hits"; workerId: number; count: number; lines: Uint32Array | Float64Array; cols: Uint32Array; lens: Uint16Array }
   | { type: "done" }
   | { type: "error"; message: string };
+
+/** A Replace All: the literal engine works on bytes, the regex engine on
+ *  lines; both write `tempPath` and find the new file's anchors. */
+export interface ReplaceJob {
+  sourcePath: string;
+  tempPath: string;
+  attrs: TempAttrs;
+  step: number;
+  literal?: { needle: Uint8Array; replacement: Uint8Array; caseInsensitive: boolean; wholeWord: boolean };
+  regex?: { source: string; flags: string; template: string };
+  durable: boolean;
+}
+
+export type ReplaceWorkerMessage =
+  | { type: "progress"; bytesProcessed: number; replacements: number }
+  | { type: "done"; replacements: number; size: number; newlines: number; lastByte: number; anchors: Float64Array }
+  | { type: "error"; message: string; code?: string; maximusCode?: string };
 
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

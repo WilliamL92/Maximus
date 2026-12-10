@@ -1,9 +1,17 @@
-import { FileHandle } from "node:fs/promises";
+import { readSync } from "node:fs";
+import { isWordByte, lowerAsciiInto, toLowerAscii } from "../bytes/ascii-bytes";
+import { countNewlines } from "../bytes/newline-scan";
+import { ScanBuffer } from "../bytes/ScanBuffer";
+import { utf16Units, utf8SplitPoint } from "../bytes/utf8-bytes";
 import { HitBatcher } from "./hit-batcher";
-import { readChunks, ScanRange } from "./scan-range";
+import { ScanRange, SearchProgress } from "./scan-range";
 
 const lineFeed = 0x0a;
-const empty: Buffer = Buffer.alloc(0);
+const chunkBytes = 1 << 20;
+/** An unfinished line is kept whole up to this size; past it, only what is
+ *  still needed: one line of several gigabytes is searched in constant
+ *  memory. */
+const maxKeep = 1 << 20;
 
 export interface LiteralQuery {
   needle: Uint8Array;
@@ -11,50 +19,26 @@ export interface LiteralQuery {
   wholeWord: boolean;
 }
 
-/** The line count and where the current line starts, kept up to date as
- *  the scan jumps from match to match. */
-interface LineCursor {
-  line: number;
-  lineStart: number;
-  counted: number;
-}
-
-function isWordByte(byte: number): boolean {
-  return (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a) || byte === 0x5f;
-}
-
-/** ASCII letters only: other bytes keep their case, so a query with
- *  accented letters matches their exact case. */
-function toLowerAscii(bytes: Buffer): Buffer {
-  const lower = Buffer.allocUnsafe(bytes.length);
-  for (let i = 0; i < bytes.length; i++) {
-    const byte = bytes[i];
-    lower[i] = byte >= 0x41 && byte <= 0x5a ? byte + 32 : byte;
-  }
-  return lower;
-}
-
-function countLineFeeds(bytes: Buffer, end: number): number {
-  let count = 0;
-  for (let i = 0; i < end; i++) if (bytes[i] === lineFeed) count++;
-  return count;
-}
-
-function advance(bytes: Buffer, cursor: LineCursor, to: number): void {
-  for (let i = cursor.counted; i < to; i++) {
-    if (bytes[i] === lineFeed) {
-      cursor.line++;
-      cursor.lineStart = i + 1;
-    }
-  }
-  cursor.counted = to;
-}
-
-/** Literal search on raw bytes: Buffer#indexOf (memmem) jumps from match to
- *  match and the line feeds between them keep the count, so a chunk costs
- *  its size whatever the number of lines or matches. */
+/** Literal search on bytes, in a window sliding over the range: indexOf
+ *  (memmem) jumps from match to match, on the raw bytes or their ASCII
+ *  lower case; line feeds between matches are counted four bytes at a
+ *  time; a hit's column follows from the previous hit of its line, so a
+ *  line full of hits is decoded once. O(bytes), whatever the lines. */
 export class LiteralScanner {
   private readonly needle: Buffer;
+  private readonly needleUnits: number;
+  private readonly raw: ScanBuffer;
+  private readonly lowered: ScanBuffer;
+  private length = 0;
+  private line = 0;
+  /** The current line's first byte in the window, below 0 once dropped. */
+  private lineStart = 0;
+  /** Columns of the current line are counted up to here: colUnits. */
+  private colPos = 0;
+  private colUnits = 0;
+  private scanFrom = 0;
+  /** Line feeds before this index are counted. */
+  private feedsFrom = 0;
 
   constructor(
     private readonly query: LiteralQuery,
@@ -62,54 +46,92 @@ export class LiteralScanner {
   ) {
     const needle = Buffer.from(query.needle);
     this.needle = query.caseInsensitive ? toLowerAscii(needle) : needle;
+    // A match holds the needle's bytes, ASCII case aside: every hit has
+    // the same length once decoded.
+    this.needleUnits = needle.toString("utf8").length;
+    this.raw = new ScanBuffer(chunkBytes + maxKeep + needle.length + 8);
+    this.lowered = query.caseInsensitive ? new ScanBuffer(this.raw.bytes.length) : this.raw;
   }
 
-  async scan(file: FileHandle, range: ScanRange, onChunk: (bytesDone: number) => void): Promise<void> {
-    let carry = empty;
-    let line = range.startLine;
-    const visit = (chunk: Buffer, isLast: boolean) => {
-      const bytes = carry.length === 0 ? chunk : Buffer.concat([carry, chunk], carry.length + chunk.length);
-      // Whole lines only, except in the last chunk, whose final line may
-      // have no line feed.
-      const end = isLast ? bytes.length : bytes.lastIndexOf(lineFeed) + 1;
-      if (end > 0) line = this.scanLines(bytes, end, line);
-      carry = end < bytes.length ? bytes.subarray(end) : empty;
-    };
-    await readChunks(file, range, visit, onChunk);
-  }
-
-  private scanLines(bytes: Buffer, end: number, line: number): number {
-    const lookup = this.query.caseInsensitive ? toLowerAscii(bytes) : bytes;
-    let found = lookup.indexOf(this.needle, 0);
-    if (found === -1 || found >= end) return line + countLineFeeds(bytes, end);
-    const cursor: LineCursor = { line, lineStart: 0, counted: 0 };
-    const step = this.needle.length > 0 ? this.needle.length : 1;
-    while (found !== -1 && found < end) {
-      advance(bytes, cursor, found);
-      if (this.accepts(bytes, found, cursor.lineStart, end)) this.emit(bytes, found, cursor);
-      if (found + step >= end) break;
-      found = lookup.indexOf(this.needle, found + step);
+  scan(descriptor: number, range: ScanRange, progress: SearchProgress): void {
+    // A match never spans two lines.
+    if (this.needle.length === 0 || this.needle.includes(lineFeed)) return;
+    this.line = range.startLine;
+    for (let position = range.startByte; ; ) {
+      const want = Math.min(chunkBytes, range.endByte - position);
+      const read = want > 0 ? readSync(descriptor, this.raw.bytes, this.length, want, position) : 0;
+      if (this.query.caseInsensitive && read > 0) lowerAsciiInto(this.raw, this.lowered, this.length + read, this.length);
+      position += read;
+      this.length += read;
+      const final = read === 0 || position >= range.endByte;
+      // A candidate is judged only once the byte after it is known.
+      this.findUpTo(final ? this.length : this.length - this.needle.length);
+      progress.read(read, position - range.startByte);
+      if (final) return;
+      this.slide();
     }
-    advance(bytes, cursor, end);
-    return cursor.line;
   }
 
-  /** A match never spans two lines; a whole-word match needs non-word
-   *  bytes (or a line edge) on both sides. */
-  private accepts(bytes: Buffer, found: number, lineStart: number, end: number): boolean {
-    const after = found + this.needle.length;
-    for (let i = found; i < after; i++) if (bytes[i] === lineFeed) return false;
+  private findUpTo(limit: number): void {
+    if (limit <= this.scanFrom) return;
+    const haystack = this.lowered.bytes.subarray(0, this.length);
+    for (let found = haystack.indexOf(this.needle, this.scanFrom); found !== -1 && found < limit; ) {
+      this.countLinesTo(found);
+      if (this.accepts(found)) {
+        this.colUnits += utf16Units(this.raw.bytes, this.colPos, found);
+        this.colPos = found;
+        this.hits.emit(this.line, this.colUnits, this.needleUnits);
+        this.scanFrom = found + this.needle.length;
+      } else {
+        // A rejected candidate: the next one may overlap it.
+        this.scanFrom = found + 1;
+      }
+      if (this.scanFrom >= limit) break;
+      found = haystack.indexOf(this.needle, this.scanFrom);
+    }
+    if (this.scanFrom < limit) this.scanFrom = limit;
+  }
+
+  private countLinesTo(at: number): void {
+    if (at <= this.feedsFrom) return;
+    const feeds = countNewlines(this.raw, this.feedsFrom, at);
+    if (feeds > 0) {
+      this.line += feeds;
+      this.lineStart = this.raw.bytes.lastIndexOf(lineFeed, at - 1) + 1;
+      this.colPos = this.lineStart;
+      this.colUnits = 0;
+    }
+    this.feedsFrom = at;
+  }
+
+  private accepts(found: number): boolean {
     if (!this.query.wholeWord) return true;
-    const before = found > lineStart ? bytes[found - 1] : 0;
-    const next = after < end && bytes[after] !== lineFeed ? bytes[after] : 0;
-    return !isWordByte(before) && !isWordByte(next);
+    const bytes = this.raw.bytes;
+    const before = found > this.lineStart ? bytes[found - 1] : 0;
+    const afterAt = found + this.needle.length;
+    const after = afterAt < this.length && bytes[afterAt] !== lineFeed ? bytes[afterAt] : 0;
+    return !isWordByte(before) && !isWordByte(after);
   }
 
-  /** Columns and lengths count UTF-16 units, as the webview measures text:
-   *  only the line's prefix and the match are decoded. */
-  private emit(bytes: Buffer, found: number, cursor: LineCursor): void {
-    const column = bytes.toString("utf8", cursor.lineStart, found).length;
-    const length = bytes.toString("utf8", found, found + this.needle.length).length;
-    this.hits.emit(cursor.line, column, length);
+  /** Keeps the current line from its last known column, and one byte of
+   *  context before the next lookup (the whole word test). */
+  private slide(): void {
+    const context = this.scanFrom > 0 ? this.scanFrom - 1 : 0;
+    this.countLinesTo(context);
+    if (context - this.colPos > maxKeep) {
+      // A very long line: its columns are counted, its bytes dropped.
+      const split = utf8SplitPoint(this.raw.bytes, context, this.colPos);
+      this.colUnits += utf16Units(this.raw.bytes, this.colPos, split);
+      this.colPos = split;
+    }
+    const cut = this.colPos;
+    if (cut === 0) return;
+    this.raw.bytes.copyWithin(0, cut, this.length);
+    if (this.query.caseInsensitive) this.lowered.bytes.copyWithin(0, cut, this.length);
+    this.length -= cut;
+    this.scanFrom -= cut;
+    this.feedsFrom -= cut;
+    this.lineStart -= cut;
+    this.colPos = 0;
   }
 }

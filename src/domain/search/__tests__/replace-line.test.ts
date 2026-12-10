@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildMatcher, InvalidRegexError, workerRegex } from "../matcher";
-import { expandReplacement, replaceLine, replacementTemplate } from "../replace-line";
+import { defaultMaxHits } from "../hit-limit";
+import { InvalidRegexError, replaceMatcher, workerRegex } from "../matcher";
+import { expandReplacement, replacementTemplate } from "../replace-line";
 
 const query = (text: string, flags: Partial<{ isRegex: boolean; caseSensitive: boolean; wholeWord: boolean }> = {}) => ({
   query: text,
@@ -10,22 +11,21 @@ const query = (text: string, flags: Partial<{ isRegex: boolean; caseSensitive: b
   ...flags,
 });
 
-describe("buildMatcher", () => {
+describe("replaceMatcher", () => {
   it("escapes a literal query and ignores case by default", () => {
-    const matcher = buildMatcher(query("foo(bar)"));
-    expect(matcher?.source).toBe("foo\\(bar\\)");
-    expect(matcher?.flags).toBe("gi");
+    expect(replaceMatcher(query("foo(bar)"))).toEqual({ source: "foo\\(bar\\)", flags: "gi" });
   });
 
   it("wraps whole words and keeps case when asked", () => {
-    const matcher = buildMatcher(query("a|b", { isRegex: true, wholeWord: true, caseSensitive: true }));
-    expect(matcher?.source).toBe("\\b(?:a|b)\\b");
-    expect(matcher?.flags).toBe("g");
+    expect(replaceMatcher(query("a|b", { isRegex: true, wholeWord: true, caseSensitive: true }))).toEqual({
+      source: "\\b(?:a|b)\\b",
+      flags: "g",
+    });
   });
 
-  it("has nothing to match for an empty or invalid query", () => {
-    expect(buildMatcher(query(""))).toBeNull();
-    expect(buildMatcher(query("(", { isRegex: true }))).toBeNull();
+  it("has nothing to match for an empty query and rejects an invalid one", () => {
+    expect(replaceMatcher(query(""))).toBeNull();
+    expect(() => replaceMatcher(query("(", { isRegex: true }))).toThrow(InvalidRegexError);
   });
 });
 
@@ -55,21 +55,18 @@ describe("expandReplacement", () => {
   it("works without named groups", () => {
     expect("ab".replace(/(a)/, (...args: unknown[]) => expandReplacement("<$1$9>", args))).toBe("<a$9>b");
   });
-});
-
-describe("replaceLine", () => {
-  it("counts and replaces every match of the line", () => {
-    const matcher = buildMatcher(query("alpha"));
-    expect(matcher).not.toBeNull();
-    if (!matcher) return;
-    expect(replaceLine("Alpha alpha beta", matcher, "omega")).toEqual({ text: "omega omega beta", count: 2 });
-    expect(replaceLine("beta", matcher, "omega")).toEqual({ text: "beta", count: 0 });
-  });
 
   it("keeps a literal replacement's dollars", () => {
-    const matcher = buildMatcher(query("end", { caseSensitive: true }));
-    if (!matcher) throw new Error("matcher expected");
-    expect(replaceLine("the end", matcher, replacementTemplate("$&$1$$", false)).text).toBe("the $&$1$$");
+    const template = replacementTemplate("$&$1$$", false);
+    expect("the end".replace(/end/, (...args: unknown[]) => expandReplacement(template, args))).toBe("the $&$1$$");
     expect(replacementTemplate("$1", true)).toBe("$1");
+  });
+});
+
+describe("defaultMaxHits", () => {
+  it("takes about an eighth of the memory, within 16 M and 268 M hits", () => {
+    expect(defaultMaxHits(0)).toBe(1 << 24);
+    expect(defaultMaxHits(16 * 2 ** 30)).toBe(Math.floor((16 * 2 ** 30) / 80));
+    expect(defaultMaxHits(2 ** 45)).toBe(1 << 28);
   });
 });

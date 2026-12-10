@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { LineCache } from "../LineCache";
+import { fill } from "./cache-fixture";
 
 function cacheOf(lines: string[], totalLines = lines.length): LineCache {
   const cache = new LineCache();
   cache.totalLines = totalLines;
-  cache.receive(0, lines);
+  fill(cache, 0, lines);
   return cache;
 }
 
@@ -26,8 +27,8 @@ describe("LineCache", () => {
 
   it("asks for each missing run once", () => {
     const cache = cacheOf([], 20);
-    cache.receive(3, ["a", "b"]);
-    cache.markRequested(8, 10);
+    fill(cache, 3, ["a", "b"]);
+    cache.request(1, { start: 8, end: 10, epoch: 0 });
     expect(runsOf(cache, 0, 12)).toEqual([
       [0, 3],
       [5, 8],
@@ -38,11 +39,40 @@ describe("LineCache", () => {
 
   it("asks again for an invalidated or cleared line", () => {
     const cache = cacheOf(["a", "b", "c"]);
-    cache.markRequested(3, 4);
+    cache.request(1, { start: 3, end: 4, epoch: 0 });
     cache.invalidate(1);
     expect(runsOf(cache, 0, 4)).toEqual([[1, 2]]);
     cache.clear();
     expect(runsOf(cache, 0, 4)).toEqual([[0, 4]]);
+  });
+
+  it("settles each request once, and frees its whole range when answered", () => {
+    const cache = cacheOf([], 20);
+    const request = { start: 2, end: 6, epoch: 3 };
+    cache.request(7, request);
+    expect(cache.settle(8)).toBeUndefined();
+    expect(cache.settle(7)).toEqual(request);
+    expect(cache.settle(7)).toBeUndefined();
+    expect(runsOf(cache, 0, 8)).toEqual([
+      [0, 2],
+      [6, 8],
+    ]);
+    cache.landed(request);
+    expect(runsOf(cache, 0, 8)).toEqual([[0, 8]]);
+  });
+
+  it("asks again for lines whose answers became obsolete", () => {
+    const cache = cacheOf(["a"], 10);
+    cache.request(1, { start: 1, end: 5, epoch: 0 });
+    cache.forgetInFlight();
+    expect(runsOf(cache, 0, 5)).toEqual([[1, 5]]);
+    expect(cache.get(0)).toBe("a");
+  });
+
+  it("keeps only the lines of a window", () => {
+    const cache = cacheOf(["a", "b", "c", "d"]);
+    cache.keepOnly(1, 3);
+    expect([0, 1, 2, 3].map((line) => cache.get(line))).toEqual([undefined, "b", "c", undefined]);
   });
 
   it("prunes lines far from the view past 2000 lines, the caret's kept", () => {

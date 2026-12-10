@@ -1,4 +1,5 @@
 import { EditOverlay } from "./EditOverlay";
+import { walkVirtualLines } from "./overlay-walk";
 
 /** Where a virtual line comes from: original line `origLine` itself
  *  (`insertOffset` -1) or the line inserted before it at `insertOffset`. */
@@ -7,80 +8,72 @@ export interface LinePosition {
   insertOffset: number;
 }
 
-type ReadOriginalLine = (origLine: number) => Promise<string>;
-
-/** The file's own lines: how many, and how to read one. */
-export interface OriginalLines {
-  total: number;
-  read: ReadOriginalLine;
-}
+export type ReadOriginalLine = (origLine: number) => Promise<string>;
 export type ReadOriginalRange = (origStart: number, count: number) => Promise<string[]>;
 
-/** Maps a virtual line (numbered after the edits) to its source, or null
- *  past the end. O(edited lines): stretches between edits map one to one. */
+/** Original lines further apart than this are read separately: reading
+ *  across a deleted block of millions of lines would be absurd. */
+const readMergeGap = 256;
+
+/** The source of a virtual line, numbered after the edits; null past the
+ *  end. O(edits); the identity while no line was added or removed. */
 export function virtualToOrig(overlay: EditOverlay, virtualLine: number, originalTotal: number): LinePosition | null {
-  if (virtualLine < 0) return null;
-  let orig = 0;
-  let virtual = 0;
-  for (const line of overlay.interestingLines()) {
-    const gap = line - orig;
-    if (virtualLine < virtual + gap) return { origLine: orig + (virtualLine - virtual), insertOffset: -1 };
-    virtual += gap;
-    const inserted = overlay.insertedBefore(line);
-    if (inserted) {
-      if (virtualLine < virtual + inserted.length) return { origLine: line, insertOffset: virtualLine - virtual };
-      virtual += inserted.length;
-    }
-    if (!overlay.isDeleted(line)) {
-      if (virtualLine === virtual) return { origLine: line, insertOffset: -1 };
-      virtual += 1;
-    }
-    orig = line + 1;
-  }
-  const gap = originalTotal - orig;
-  return virtualLine < virtual + gap ? { origLine: orig + (virtualLine - virtual), insertOffset: -1 } : null;
+  if (!(virtualLine >= 0)) return null;
+  if (!overlay.hasStructure()) return virtualLine < originalTotal ? { origLine: virtualLine, insertOffset: -1 } : null;
+  let found: LinePosition | null = null;
+  walkVirtualLines(overlay, { from: virtualLine, to: virtualLine + 1, originalTotal }, (origLine, insertOffset) => {
+    found = { origLine, insertOffset };
+  });
+  return found;
 }
 
 /** The text of one virtual line; `readOriginal` supplies unedited lines. */
-export async function readVirtualLine(overlay: EditOverlay, virtualLine: number, original: OriginalLines): Promise<string> {
+export async function readVirtualLine(
+  overlay: EditOverlay,
+  virtualLine: number,
+  original: { total: number; read: ReadOriginalLine },
+): Promise<string> {
   const position = virtualToOrig(overlay, virtualLine, original.total);
   if (!position) throw new Error(`virtual line ${virtualLine} out of range`);
   if (position.insertOffset >= 0) {
-    const inserted = overlay.insertedBefore(position.origLine)?.[position.insertOffset];
+    const inserted = overlay.insertedLine(position.origLine, position.insertOffset);
     if (inserted === undefined) throw new Error("inconsistent overlay");
     return inserted;
   }
   return overlay.patchOf(position.origLine) ?? original.read(position.origLine);
 }
 
-/** The original lines that virtual lines `start` to `end` excluded cover. */
-function coverage(overlay: EditOverlay, start: number, end: number, originalTotal: number): { base: number; stop: number } | null {
-  const first = virtualToOrig(overlay, start, originalTotal);
-  const last = virtualToOrig(overlay, end - 1, originalTotal);
-  if (!first && !last) return null;
-  const base = first?.origLine ?? 0;
-  const stop = Math.min(originalTotal, (last?.origLine ?? Math.max(originalTotal - 1, 0)) + 1);
-  return stop > base ? { base, stop } : null;
-}
-
-/** Virtual lines `start` to `end` excluded, reading the original lines they
- *  cover in one call. */
+/** Virtual lines [start, end). The overlay is read at once, before any
+ *  I/O, so the result is one consistent picture even if an edit lands
+ *  while the file is read; then one read per run of original lines that
+ *  show, so a deleted block inside the window is never read. */
 export async function applyToVirtualRange(
   overlay: EditOverlay,
   range: { start: number; end: number; originalTotal: number },
   readOriginal: ReadOriginalRange,
 ): Promise<string[]> {
-  const { start, end, originalTotal } = range;
-  if (end <= start) return [];
-  const covered = coverage(overlay, start, end, originalTotal);
-  const base = covered?.base ?? 0;
-  const originals = covered ? await readOriginal(base, covered.stop - base) : [];
   const out: string[] = [];
-  for (let virtual = start; virtual < end; virtual++) {
-    const position = virtualToOrig(overlay, virtual, originalTotal);
-    if (!position) break;
-    if (position.insertOffset >= 0) out.push(overlay.insertedBefore(position.origLine)?.[position.insertOffset] ?? "");
-    else out.push(overlay.patchOf(position.origLine) ?? originals[position.origLine - base] ?? "");
+  const waiting: number[] = [];
+  const origLines: number[] = [];
+  const window = { from: range.start, to: range.end, originalTotal: range.originalTotal };
+  walkVirtualLines(overlay, window, (origLine, insertOffset) => {
+    const text = insertOffset >= 0 ? (overlay.insertedLine(origLine, insertOffset) ?? "") : overlay.patchOf(origLine);
+    if (text === undefined) {
+      waiting.push(out.length);
+      origLines.push(origLine);
+    }
+    out.push(text ?? "");
+  });
+  let runStart = 0;
+  for (let k = 1; k <= origLines.length; k++) {
+    if (k < origLines.length && origLines[k] - origLines[k - 1] <= readMergeGap) continue;
+    const first = origLines[runStart];
+    const lines = await readOriginal(first, origLines[k - 1] - first + 1);
+    for (let j = runStart; j < k; j++) {
+      const text = lines[origLines[j] - first];
+      if (text !== undefined) out[waiting[j]] = text;
+    }
+    runStart = k;
   }
   return out;
 }

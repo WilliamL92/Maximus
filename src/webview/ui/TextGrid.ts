@@ -4,10 +4,16 @@ const fallbackCharWidth = 8;
 const gutterPadding = 12;
 const textPadding = 12;
 
+/** The room the stylesheet keeps for line numbers: 8 digits. */
+const defaultGutterPx = 70;
+
 /** The monospace grid the text sits on, measured once when the file opens:
  *  columns map to pixels with no DOM measurement per click or per row. */
 export class TextGrid {
   charWidth = fallbackCharWidth;
+  /** The x of column 0, read from the styles once: it is asked on every
+   *  render and pointer event, and reading styles forces a recalculation. */
+  private left = -1;
 
   constructor(private readonly rendered: HTMLElement) {}
 
@@ -20,9 +26,28 @@ export class TextGrid {
 
   /** The x of column 0 from the viewport's left edge. */
   contentLeft(): number {
-    const css = getComputedStyle(document.documentElement);
-    const gutter = parseFloat(css.getPropertyValue("--gutter-width")) || 70;
-    return gutter + gutterPadding + textPadding;
+    if (this.left < 0) {
+      const css = getComputedStyle(document.documentElement);
+      const gutter = parseFloat(css.getPropertyValue("--gutter-width")) || defaultGutterPx;
+      this.left = gutter + gutterPadding + textPadding;
+    }
+    return this.left;
+  }
+
+  /** Files of hundreds of millions of lines need more room for their
+   *  numbers, or they are clipped. */
+  fitGutter(totalLines: number): void {
+    const digits = String(Math.max(1, totalLines)).length;
+    const needed = Math.ceil(digits * this.charWidth) + 4;
+    const root = document.documentElement;
+    if (needed > defaultGutterPx) root.style.setProperty("--gutter-width", `${needed}px`);
+    else root.style.removeProperty("--gutter-width");
+    this.left = -1;
+  }
+
+  /** The window was resized: the layout is read again. */
+  forgetLayout(): void {
+    this.left = -1;
   }
 
   private measureLineHeight(): number {

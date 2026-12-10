@@ -28,6 +28,7 @@ import { SaveController } from "./SaveController";
 import { ScrollController } from "./ScrollController";
 import { SearchController } from "./SearchController";
 import { SearchResults } from "./SearchResults";
+import { ViewReload } from "./ViewReload";
 
 export interface EditorPorts {
   readonly host: HostPort;
@@ -67,15 +68,16 @@ export class Editor {
     const renderer = new Renderer(context, ports.lines, lineLoader, hitLoader);
     const scroll = new ScrollController(context, renderer);
     const caret = new CaretController(context, renderer, scroll);
-    const save = new SaveController(context, ports.status, renderer, scroll);
+    const reload = new ViewReload(context, { lines: ports.lines, scroll, lineLoader });
+    const save = new SaveController(context, { status: ports.status, renderer, reload, caret });
     const search = new SearchController(context, ports.search, renderer);
-    const edit = new EditController(context, { lineLoader, caret, save, scroll, renderer });
+    const edit = new EditController(context, { lineLoader, caret, save, scroll, renderer, reload });
     const goto = new GotoController(context, ports.goto, scroll, caret);
     const replaceParts = { view: ports.replace, searchView: ports.search, status: ports.status };
-    const replace = new ReplaceController(context, { ...replaceParts, search, save, renderer, scroll });
+    const replace = new ReplaceController(context, { ...replaceParts, search, save, renderer, reload, caret });
     const navigation = new NavigationKeys(context, caret, edit, scroll);
     const results = new SearchResults(context, { view: ports.search, search, hitLoader, renderer, scroll });
-    const documentParts = { lines: ports.lines, progress: ports.progress, status: ports.status };
+    const documentParts = { lines: ports.lines, progress: ports.progress, status: ports.status, caret, reload };
     const document = new DocumentEvents(context, { ...documentParts, highlighter: setup.highlighter, renderer, scroll, search, replace });
     this.scroll = scroll;
     this.caret = caret;
@@ -104,7 +106,6 @@ export class Editor {
       hitsRange: (event) => results.onHitsRange(event),
       hitNav: (event) => results.onHitNav(event),
       replaceProgress: (event) => replace.onProgress(event),
-      replaceStage: () => replace.onReindex(),
       replaceDone: (event) => replace.onDone(event),
       replaceError: (event) => replace.onError(event),
       replaceCancelled: () => replace.onCancelled(),

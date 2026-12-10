@@ -73,4 +73,17 @@ describe("SearchResults", () => {
     h.editor.receive({ type: "hitNav", requestId: h.state.search.navId, hit: null, total: 5000 });
     expect([h.state.search.current, h.search.count]).toEqual([null, webviewText.noResults]);
   });
+
+  it("marks with a + a count the host stopped collecting at", () => {
+    const h = searching();
+    h.editor.receive({ type: "searchDone", requestId: h.state.search.searchId, totalHits: 5000, truncated: true });
+    expect(h.search.count).toBe(formatText(webviewText.found, `${(5000).toLocaleString()}+`));
+    expect(h.search.title).toBe(webviewText.tooManyHits);
+    const hit = { line: 3, column: 0, length: 4, index: 0 };
+    h.editor.receive({ type: "hitNav", requestId: h.state.search.navId, hit, total: 5000 });
+    expect(h.search.count).toBe(formatText(webviewText.hitPosition, "1", `${(5000).toLocaleString()}+`));
+    h.editor.search.run();
+    h.editor.receive({ type: "searchDone", requestId: h.state.search.searchId, totalHits: 2 });
+    expect([h.search.count, h.search.title]).toEqual([formatText(webviewText.found, "2"), ""]);
+  });
 });

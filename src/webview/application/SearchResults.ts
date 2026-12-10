@@ -39,12 +39,13 @@ export class SearchResults {
     if (event.requestId !== search.searchId) return;
     search.active = false;
     search.totalHits = event.totalHits;
+    search.truncated = event.truncated === true;
     if (search.totalHits === 0) {
       this.parts.view.setCount(text.noResults);
       search.current = null;
     } else {
-      this.parts.view.setCount(formatText(text.found, search.totalHits.toLocaleString()));
-      this.parts.view.clearCountTitle();
+      this.parts.view.setCount(formatText(text.found, this.total()));
+      this.parts.view.setCountTitle(this.countTitle());
       // Ranges asked for while the search ran came back empty: drop them, or
       // the window looks loaded and the first hit is never highlighted.
       search.hits.forget();
@@ -73,10 +74,19 @@ export class SearchResults {
       return;
     }
     search.current = hit;
-    const position = formatText(text.hitPosition, (hit.index + 1).toLocaleString(), event.total.toLocaleString());
+    const position = formatText(text.hitPosition, (hit.index + 1).toLocaleString(), this.total(event.total));
     this.parts.view.setCount(position);
-    this.parts.view.clearCountTitle();
+    this.parts.view.setCountTitle(this.countTitle());
     this.parts.scroll.jumpToLine(hit.line);
     this.parts.hitLoader.request(true);
+  }
+
+  /** A "+" says the host stopped collecting hits: there are more. */
+  private total(count = this.context.state.search.totalHits): string {
+    return `${count.toLocaleString()}${this.context.state.search.truncated ? "+" : ""}`;
+  }
+
+  private countTitle(): string {
+    return this.context.state.search.truncated ? this.context.text.tooManyHits : "";
   }
 }

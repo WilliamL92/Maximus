@@ -1,82 +1,99 @@
 import { describe, expect, it } from "vitest";
 import { EditOverlay } from "../EditOverlay";
 
+function insert(overlay: EditOverlay, before: number, lines: string[]): void {
+  overlay.insertions.set(before, lines);
+  overlay.changed();
+}
+
 describe("EditOverlay", () => {
-  it("starts clean and dirties on any edit", () => {
+  it("starts clean, dirties on any edit, and tells when lines moved", () => {
     const overlay = new EditOverlay();
     expect(overlay.isDirty()).toBe(false);
-    expect(overlay.hasOnlyPatches()).toBe(false);
     overlay.setLine(2, "two");
     expect(overlay.isDirty()).toBe(true);
-    expect(overlay.hasOnlyPatches()).toBe(true);
-    overlay.insertAt(1, 0, ["new"]);
-    expect(overlay.hasOnlyPatches()).toBe(false);
+    expect(overlay.hasStructure()).toBe(false);
+    overlay.deletions.add(4);
+    expect(overlay.hasStructure()).toBe(true);
   });
 
-  it("applies patches, deletions and insertions to read lines", () => {
+  it("brings back a deleted line it rewrites, and forgets a cleared patch", () => {
     const overlay = new EditOverlay();
-    overlay.setLine(1, "ONE");
-    overlay.deleteLine(2);
-    overlay.insertAt(2, 0, ["before two"]);
-    expect(overlay.applyToRange(0, ["zero", "one", "two", "three"])).toEqual(["zero", "ONE", "before two", "three"]);
-    expect(overlay.virtualLineCount(4)).toBe(4);
-  });
-
-  it("deleting a line drops its patch, rewriting it undeletes it", () => {
-    const overlay = new EditOverlay();
-    overlay.setLine(3, "x");
-    overlay.deleteLine(3);
-    expect(overlay.patchOf(3)).toBeUndefined();
-    expect(overlay.isDeleted(3)).toBe(true);
+    overlay.deletions.add(3);
     overlay.setLine(3, "back");
     expect(overlay.isDeleted(3)).toBe(false);
-  });
-
-  it("inserts at an offset and removes inserted lines", () => {
-    const overlay = new EditOverlay();
-    overlay.insertAt(5, 0, ["a", "d"]);
-    overlay.insertAt(5, 1, ["b", "c"]);
-    expect(overlay.insertedBefore(5)).toEqual(["a", "b", "c", "d"]);
-    expect(overlay.setInserted(5, 3, "D")).toBe(true);
-    expect(overlay.setInserted(5, 9, "?")).toBe(false);
-    expect(overlay.setInserted(6, 0, "?")).toBe(false);
-    overlay.removeInserted(5, [0, 2, 7]);
-    expect(overlay.insertedBefore(5)).toEqual(["b", "D"]);
-    overlay.removeInserted(5, [0, 1]);
-    expect(overlay.insertedBefore(5)).toBeUndefined();
-    overlay.removeInserted(9, [0]);
+    expect(overlay.patchOf(3)).toBe("back");
+    overlay.clearPatch(3);
+    expect(overlay.patchOf(3)).toBeUndefined();
     expect(overlay.isDirty()).toBe(false);
   });
 
-  it("lists insertions at or past a line, in order", () => {
+  it("reads and rewrites inserted lines, refusing those that do not exist", () => {
     const overlay = new EditOverlay();
-    overlay.insertAt(9, 0, ["nine"]);
-    overlay.insertAt(4, 0, ["four"]);
-    overlay.insertAt(1, 0, ["one"]);
-    expect(overlay.insertionsFrom(4)).toEqual(["four", "nine"]);
+    insert(overlay, 5, ["a", "b"]);
+    expect(overlay.insertedLine(5, 1)).toBe("b");
+    expect([overlay.insertedLine(5, 2), overlay.insertedLine(5, -1), overlay.insertedLine(6, 0)]).toEqual([undefined, undefined, undefined]);
+    expect(overlay.setInsertedLine(5, 0, "A")).toBe(true);
+    expect([overlay.setInsertedLine(5, 2, "?"), overlay.setInsertedLine(5, -1, "?"), overlay.setInsertedLine(6, 0, "?")]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(overlay.insertions.get(5)).toEqual(["A", "b"]);
   });
 
-  it("knows where virtual and original numbering part ways", () => {
+  it("sorts the insertion keys and counts virtual lines until told of a change", () => {
     const overlay = new EditOverlay();
-    overlay.deleteLine(7);
-    overlay.insertAt(3, 0, ["x"]);
-    overlay.insertAt(7, 0, ["y"]);
-    expect(overlay.interestingLines()).toEqual([3, 7]);
-    overlay.deleteLine(1);
-    expect(overlay.interestingLines()).toEqual([1, 3, 7]);
+    insert(overlay, 9, ["nine"]);
+    insert(overlay, 1, ["one", "uno"]);
+    overlay.deletions.addRange(3, 5);
+    expect(overlay.insertionKeys()).toEqual([1, 9]);
+    expect(overlay.virtualLineCount(10)).toBe(11);
+    overlay.insertions.set(4, ["four"]);
+    expect(overlay.insertionKeys()).toEqual([1, 9]);
+    overlay.changed();
+    expect(overlay.insertionKeys()).toEqual([1, 4, 9]);
+    expect(overlay.virtualLineCount(10)).toBe(12);
   });
 
   it("restores a snapshot without sharing arrays with it", () => {
     const overlay = new EditOverlay();
     overlay.setLine(0, "p");
-    overlay.insertAt(2, 0, ["i"]);
-    overlay.deleteLine(4);
+    insert(overlay, 2, ["i"]);
+    overlay.deletions.add(4);
     const snapshot = overlay.snapshot();
     overlay.reset();
     expect(overlay.isDirty()).toBe(false);
     overlay.restore(snapshot);
-    overlay.setInserted(2, 0, "changed");
-    expect(snapshot).toEqual({ patches: [[0, "p"]], insertions: [[2, ["i"]]], deletions: [4] });
-    expect(overlay.applyToRange(0, ["a", "b", "c", "d", "e"])).toEqual(["p", "b", "changed", "c", "d"]);
+    overlay.setInsertedLine(2, 0, "changed");
+    expect(snapshot).toEqual({ patches: [[0, "p"]], insertions: [[2, ["i"]]], deletions: [[4, 5]] });
+    expect(overlay.insertedLine(2, 0)).toBe("changed");
+    expect(overlay.isDeleted(4)).toBe(true);
+  });
+
+  it("captures and puts back the edits of a range of keys only", () => {
+    const overlay = new EditOverlay();
+    overlay.setLine(1, "one");
+    overlay.setLine(5, "five");
+    insert(overlay, 6, ["six"]);
+    overlay.deletions.addRange(7, 12);
+    const before = overlay.captureDelta(5, 8);
+    expect(before).toEqual({ lo: 5, hi: 8, patches: [[5, "five"]], insertions: [[6, ["six"]]], deletions: [[7, 9]] });
+    overlay.reset();
+    overlay.setLine(1, "ONE");
+    overlay.setLine(6, "x");
+    overlay.deletions.addRange(10, 11);
+    overlay.restoreDelta(before);
+    expect(overlay.snapshot()).toEqual({
+      patches: [
+        [1, "ONE"],
+        [5, "five"],
+      ],
+      insertions: [[6, ["six"]]],
+      deletions: [
+        [7, 9],
+        [10, 11],
+      ],
+    });
   });
 });

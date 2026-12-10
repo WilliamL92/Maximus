@@ -47,13 +47,14 @@ Host ports (`src/application/ports/`), one per outside need:
 | `LineReaderFactory` / `LineReader` | `FsLineReaders` / `FsLineReader` | random line reads through the sparse index |
 | `IndexBuilder` | `WorkerIndexBuilder` | the parallel line-feed scan |
 | `SearchEngine` | `WorkerSearchEngine` | the parallel literal and regex search |
-| `OverlayWriter` | `FsOverlayWriter` | in-place save, surgical rewrite |
-| `ReplaceWriter` | `StreamReplaceWriter` | streaming Replace All, then a safe rename |
-| `CopyWriter` | `StreamCopyWriter` | Save As |
+| `ReplaceEngine` | `WorkerReplaceEngine` | Replace All in a worker, the new file's index, the rename |
+| `OverlayWriter` | `FsOverlayWriter` | in-place save, binary rewrite, Save As |
+| `FileProbe` | `FsFileProbe` | the file's size, date and sample digest (its identity) |
 | `BackupStore`, `TempSweeper` | `FsBackupStore`, `FsTempSweeper` | hot-exit backups, leftovers of an interrupted save |
 | `ReplaceConfirmation`, `SaveCommand`, `Settings`, `Translator` | `VscodeHostServices.ts` | VS Code dialogs, commands, settings, `l10n` |
 | `WebviewChannel` | `VscodeWebviewChannel` | `webview.postMessage` |
 | `EditHistory` | `MaximusDocument` | VS Code's undo stack |
+| `Clock` | `host-ports.ts` | the time, injected so tests need no timer |
 
 `src/composition/host-ports.ts` builds the real adapters,
 `document-use-cases.ts` the use cases of one document, and

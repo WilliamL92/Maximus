@@ -52,7 +52,21 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
 ## Communication with the extension
 - `VsCodeHost` calls `acquireVsCodeApi()` once and posts `webviewReady` when
   the page is wired; messages are typed in `src/protocol/` (`WebviewRequest`
-  out, `HostEvent` in) and validated by the host's `WebviewRouter`.
+  out, `HostEvent` in) and validated by the host's `WebviewRouter`; an
+  unknown or malformed message is ignored.
+- **Edit revisions** (`ViewSync`, ADR 0014): a keystroke is shown at once
+  and sent with the revision and what the webview had on the edited lines
+  (`prev` for `edit`, `expectFrom` / `expectTo` for `editRange`). Events
+  carry `rev` and `seen`; their line count and caret describe the view only
+  when the host has seen every edit sent (`sawAll`). An `editRangeApplied`
+  with `undone` means: drop what was assumed and reload (`ViewReload`),
+  never patch the cache by hand.
+- **Truncated lines**: a line longer than 64 KB arrives cut and cannot be
+  edited in place (the host refuses, the view reloads); it can only be
+  replaced or deleted as a whole.
+- **Replace All locks editing** from the first `replaceProgress` until
+  `replaceDone`, `replaceError` or `replaceCancelled`; search and scrolling
+  stay available.
 - Go to Line runs in the webview alone: it parses `line` or `line:column`,
   centers the line through an anchor, then places the caret without
   scrolling again.

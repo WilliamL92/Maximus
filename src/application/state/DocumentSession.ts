@@ -1,20 +1,50 @@
+import { AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { EditOverlay } from "../../domain/overlay/EditOverlay";
+import { BackupFile } from "../../domain/overlay/backup-file";
 import { HitStore } from "../../domain/search/HitStore";
-import { LineReader, LineReaderFactory } from "../ports/LineReader";
-import { AbortFlag } from "../ports/SearchEngine";
 import { HostEvent } from "../../protocol/HostEvent";
+import { FileIdentity } from "../ports/FileProbe";
+import { LineReader, LineReaderFactory } from "../ports/LineReader";
 import { WebviewChannel } from "../ports/WebviewChannel";
+import { FileGate } from "./FileGate";
+import { SearchJob } from "./SearchJob";
+import { TaskQueue } from "./TaskQueue";
 
 /** One open file: its index, its unsaved edits, the last search, and the
  *  webview showing it, if any. */
 export class DocumentSession {
   readonly index: SparseLineIndex;
   readonly overlay = new EditOverlay();
+  readonly queue = new TaskQueue();
+  readonly gate = new FileGate();
+  /** Stops indexing, searching and replacing once the document closes. */
+  readonly lifetime = new AbortFlag();
   reader?: LineReader;
-  searchAbort?: AbortFlag;
   hits?: HitStore;
+  search?: SearchJob;
   channel?: WebviewChannel;
+  disposed = false;
+  /** The file the index describes; out of date while `identityJob` runs. */
+  identity?: FileIdentity;
+  identityJob?: Promise<void>;
+  /** Indexing and first open, started once per document. */
+  bootstrap?: Promise<void>;
+  bootstrapError?: string;
+  /** Edits from a hot exit backup, applied once the index is ready. */
+  pendingRestore?: BackupFile;
+  /** Revision of the document as the webview knows it: every change the
+   *  webview did not make itself moves it on, so an edit computed from
+   *  lines that changed or moved since is not applied. */
+  rev = 0;
+  /** Webview edits handled so far, applied or not: sent with `rev`. */
+  editsSeen = 0;
+  /** Moves on when the numbering of the lines on disk changes: an undo
+   *  step that names a line by number is valid within one epoch only. */
+  lineEpoch = 0;
+  /** Moves on when the overlay is emptied (save, revert). */
+  overlayEpoch = 0;
+  private readonly cleanups: Array<() => void> = [];
 
   constructor(
     readonly filePath: string,
@@ -31,11 +61,15 @@ export class DocumentSession {
   }
 
   cancelSearch(): void {
-    if (this.searchAbort) this.searchAbort.aborted = true;
+    this.search?.abort.abort();
   }
 
   originalTotal(): number {
     return this.index.totalLines || 0;
+  }
+
+  virtualTotal(): number {
+    return this.overlay.virtualLineCount(this.originalTotal());
   }
 
   async openReader(): Promise<void> {
@@ -53,14 +87,20 @@ export class DocumentSession {
     this.reader = undefined;
   }
 
-  /** Original line `line` as stored, without edits; "" when unreadable. */
-  async readOriginalLine(line: number): Promise<string> {
-    if (!this.reader) return "";
-    const lines = await this.reader.readLines(line, line + 1);
-    return lines[0] ?? "";
+  /** Runs `cleanup` when the document closes. */
+  onDispose(cleanup: () => void): void {
+    this.cleanups.push(cleanup);
   }
 
+  /** Stops indexing, searching and replacing at once: their threads end
+   *  instead of running to completion for nobody. */
   dispose(): void {
+    this.disposed = true;
+    this.lifetime.abort();
+    this.cancelSearch();
+    this.hits = undefined;
+    for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.reader?.close().catch(() => undefined);
+    this.gate.open();
   }
 }

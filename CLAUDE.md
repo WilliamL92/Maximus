@@ -140,14 +140,16 @@ src/
 │                   lines, range replacement), search/ (HitStore, matcher,
 │                   navigation, line replacement), save/ (byte edits),
 │                   progress/ (throttling gates), errors/, language/
-├─ application/     ports/, state/DocumentSession (one open file), use-cases/
-│                   (one class per action: open, read, edit, search, replace,
-│                   save, Save As, backup), router/ (WebviewRouter: the
+├─ application/     ports/, state/ (DocumentSession: one open file; its
+│                   TaskQueue, FileGate, undo order), use-cases/ (one class
+│                   per action: open, read, edit, search, replace, save,
+│                   Save As, backup, revert), router/ (WebviewRouter: the
 │                   validated boundary)
-├─ adapters/        fs/ (line reader, in-place save, surgical rewrite,
-│                   streaming Replace All and Save As, safe rename),
-│                   workers/ (index and search workers and their engines),
-│                   vscode/ (channel, dialogs, settings, translator, page)
+├─ adapters/        fs/ (line reader, in-place save, binary rewrite,
+│                   temporary files, safe rename, file identity),
+│                   workers/ (index, search and replace workers and their
+│                   engines), vscode/ (channel, dialogs, settings,
+│                   translator, page)
 ├─ composition/     The real adapters, a document's use cases, the provider
 ├─ extension.ts     activate(): the custom editor and "Open With Maximus"
 ├─ webview/         The webview's own hexagon (`webview` skill): domain/,
@@ -157,7 +159,8 @@ src/
 l10n/               bundle.l10n.<language>.json (host and webview words)
 package.nls*.json   The manifest's words (commands, settings)
 media/              Build output (webview bundle, highlight.js) + icon.png
-out/                Build output (extension.js, index-worker.js, search-worker.js)
+out/                Build output (extension.js, index-worker.js,
+                    search-worker.js, replace-worker.js)
 tools/              build-host, build-webview, bundle-highlight, watch,
                     changelog helpers, sample generators, bench/,
                     cjk-metrics-font, quality/ + hooks/
@@ -173,7 +176,9 @@ scans at most that many lines. The webview asks for the lines around its
 viewport (`requestLines`) and for the search hits on them
 (`queryHitsRange`); the hits stay on the host, 10 bytes each. Edits live in
 `EditOverlay` until a save: in place when every edited line keeps its byte
-length, otherwise a surgical rewrite that copies the untouched bytes, then
-the index is shifted rather than rebuilt when no line was added or removed.
-Replace All streams the file through a matcher into a temporary file and
-renames it over the original. ADR 0009 lists the invariants.
+length, otherwise a binary rewrite that copies the untouched bytes into a
+temporary file renamed over the original, then the index is patched rather
+than rebuilt. Replace All runs in a worker that writes the new file and
+returns its index. Every change to a document goes through its queue, and
+an edit names the revision and the text it was made on (ADR 0014). ADR
+0009 lists the invariants.

@@ -7,7 +7,7 @@ import { languages, overflowsNow, showEditor } from "../../../test/layout/scene"
 // VS Code lays out (640×360): words wrap, none is cut (ADR 0013).
 
 const totalBytes = 2 * 1024 ** 3;
-const ready: HostEvent = { type: "ready", totalLines: 40_000_000, totalBytes, fileName: "server.log", language: "plaintext" };
+const ready: HostEvent = { type: "ready", totalLines: 40_000_000, totalBytes, fileName: "server.log", language: "plaintext", rev: 0, seen: 0 };
 
 describe.each(languages)("the toolbar in %s", (language) => {
   it("shows the index progress while the file opens", async () => {
@@ -33,7 +33,7 @@ describe.each(languages)("the toolbar in %s", (language) => {
     expect(await overflowsNow(language, [text.saving, formatText(text.savingPercent, "50.0")])).toEqual([]);
     receive({ type: "saveStage", stage: "reindex" });
     expect(await overflowsNow(language, [text.reindexing])).toEqual([]);
-    receive({ type: "saved", totalLines: 40_000_000, totalBytes });
+    receive({ type: "saved", totalLines: 40_000_000, totalBytes, rev: 0, seen: 0 });
     expect(await overflowsNow(language, [formatText(text.saved, "2048.0")])).toEqual([]);
   });
 

@@ -43,8 +43,8 @@ export class SearchBar implements SearchView {
     this.count.textContent = text;
   }
 
-  clearCountTitle(): void {
-    this.count.title = "";
+  setCountTitle(title: string): void {
+    this.count.title = title;
   }
 
   showProgress(percent: number, label: string): void {

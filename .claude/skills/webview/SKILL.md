@@ -63,7 +63,16 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   `queryHitsRange` for the drawn lines (60 ms debounce); navigation is
   `queryHitNav` (`next`, `prev`, `first`, `last`, `index`).
 - **Late answers are dropped**: each request takes an id from `RequestIds`;
-  an answer with an older id is ignored.
+  a line answer counts only for a request still pending, made since the
+  last renumbering (`ViewSync.epoch`), and never overwrites a line edited
+  here since (`ViewSync.guard`). An accepted answer carries the line count.
+- **Revisions** (`ViewSync`): edits are shown at once and sent with the
+  revision and the text they were made on. When the host reports a change
+  the webview did not make, or refuses an edit, `ViewReload` drops the
+  loaded lines and asks again; the line count and caret of a host event are
+  taken only when the host has seen every edit sent (`sawAll`). A range
+  edit whose end lines are not loaded waits for its answer, keys swallowed
+  meanwhile (`rangeReplyWanted`).
 - **Search field**: searches after a 250 ms pause in typing, at once on Enter.
 - **Highlighting** is per line (`LineHighlighter`), never the whole file; a
   language highlight.js lacks falls back to escaped text.
@@ -77,10 +86,11 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   `data-line`), never `y / lineHeight`, which drifts over thousands of lines.
 - **Drag selection** scrolls exactly one line every 50 ms once the pointer
   leaves the viewport.
-- **Replace All lock**: a Replace All asked for while the file indexes runs
-  once the index is ready, edits refused and the banner shown
-  (`ReplaceController.flushPending`). A confirmed one does not lock yet
-  (`extension-host` skill, *Known limits*).
+- **Replace All lock**: editing is refused and the banner shown from the
+  first progress message of a confirmed Replace All; one asked for while
+  the file indexes runs once the index is ready (`ReplaceController`).
+- **Too many hits**: when the host stopped collecting hits, the count reads
+  "N+" with a tooltip (`SearchResults`).
 
 ## Words
 

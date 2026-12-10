@@ -5,5 +5,6 @@
   "config.bufferLines": "Líneas precargadas fuera de la pantalla (arriba y abajo).",
   "config.autoOpenThresholdMB": "Tamaño de archivo (MB) a partir del cual se sugiere Maximus.",
   "config.maxHitsInWebview": "Número máximo de resultados de búsqueda enviados a la vista para navegar y resaltar. Por encima, el total sigue siendo exacto, pero solo los primeros resultados son navegables (evita saturar la memoria de la vista en archivos de varios GB).",
-  "config.searchWorkers": "Número de hilos de trabajo para buscar y reemplazar. 0 = automático (usa os.availableParallelism()). 1 = un solo hilo. Limitado al número de núcleos disponibles."
+  "config.searchWorkers": "Número de hilos de trabajo para buscar y reemplazar. 0 = automático (usa os.availableParallelism()). 1 = un solo hilo. Limitado al número de núcleos disponibles.",
+  "config.durableSave": "Esperar a que un archivo reescrito esté físicamente en el disco antes de que sustituya al original (Guardar, Guardar como, Reemplazar todo). Así, un corte de luz justo después de guardar nunca puede dejar un archivo dañado, pero guardar tarda lo que se tarda en escribir físicamente todo el archivo."
 }

@@ -4,6 +4,7 @@ import { RequestIds } from "../domain/RequestIds";
 import { ScrollGeometry } from "../domain/ScrollGeometry";
 import { SearchState } from "../domain/SearchState";
 import { ViewAnchors } from "../domain/ViewAnchors";
+import { ViewSync } from "../domain/ViewSync";
 
 /** What the webview knows of the open file and of its view. */
 export class EditorState {
@@ -19,4 +20,5 @@ export class EditorState {
   readonly geometry = new ScrollGeometry();
   readonly anchors = new ViewAnchors();
   readonly ids = new RequestIds();
+  readonly sync = new ViewSync();
 }

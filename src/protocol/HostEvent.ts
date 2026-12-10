@@ -6,36 +6,47 @@ export interface HitView {
   index: number;
 }
 
+/** The document's revision, and how many webview edits the host handled
+ *  when it wrote the message: fewer than the webview sent means edits of
+ *  its own were still on their way, and its view is ahead of the message. */
+interface Revision {
+  rev: number;
+  seen: number;
+}
+
 /** A message the extension host posts to the webview. */
 export type HostEvent =
   | { type: "indexing"; state: "start" }
   | { type: "indexing"; state: "progress"; bytesRead: number; totalBytes: number; linesIndexed: number }
-  | { type: "ready"; totalLines: number; totalBytes: number; fileName: string; language: string }
+  | ({ type: "ready"; totalLines: number; totalBytes: number; fileName: string; language: string } & Revision)
   | { type: "error"; message: string }
-  | { type: "lines"; requestId: number; start: number; lines: string[] }
-  | { type: "invalidate"; line: number }
+  | { type: "lines"; requestId: number; start: number; lines: string[]; totalLines: number }
+  | ({ type: "invalidate"; line: number } & Revision)
   | { type: "dirty"; dirty: boolean }
-  | {
+  | ({
       type: "editRangeApplied";
-      requestId: number;
+      /** The `editRange` this answers; none for a change made here. */
+      requestId?: number;
+      /** Not applied, or taken back: the view reloads. */
       undone: boolean;
+      /** A change the webview did not make: the view reloads. */
+      resync?: boolean;
       totalLines: number;
       caretLine?: number;
       caretCol?: number;
       fromLine?: number;
-    }
+    } & Revision)
   | { type: "searchCount"; requestId: number; count: number }
   | { type: "searchProgress"; requestId: number; bytesRead: number; totalBytes: number }
-  | { type: "searchDone"; requestId: number; totalHits: number }
+  | { type: "searchDone"; requestId: number; totalHits: number; truncated?: boolean }
   | { type: "hitsRange"; requestId: number; lineFrom?: number; lineTo?: number; hits: HitView[] }
-  | { type: "hitNav"; requestId: number; hit: HitView | null; total: number }
+  | { type: "hitNav"; requestId: number; hit: HitView | null; total: number; truncated?: boolean }
   | { type: "replaceCancelled" }
-  | { type: "replaceProgress"; bytesProcessed: number; totalBytes: number; replacements?: number; stage?: "reindex" }
-  | { type: "replaceStage"; stage: "reindex" }
-  | { type: "replaceDone"; replacements: number; totalLines: number; totalBytes: number }
+  | { type: "replaceProgress"; bytesProcessed: number; totalBytes: number; replacements: number }
+  | ({ type: "replaceDone"; replacements: number; totalLines: number; totalBytes: number } & Revision)
   | { type: "replaceError"; message: string }
   | { type: "saveStart"; totalBytes: number }
   | { type: "saveProgress"; bytesProcessed: number; totalBytes: number }
   | { type: "saveStage"; stage: "reindex" }
-  | { type: "saved"; totalLines: number; totalBytes: number }
+  | ({ type: "saved"; totalLines: number; totalBytes: number } & Revision)
   | { type: "saveError"; message: string };

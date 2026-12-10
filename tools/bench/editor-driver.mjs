@@ -69,5 +69,7 @@ export async function openEditor(outDir, filePath, settings = {}) {
   await provider.resolveCustomEditor(document, panel, token);
   state.saveHandler = () => provider.saveCustomDocument(document, token);
   const opened = await request({ type: "webviewReady" }, (event) => event.type === "ready");
-  return { opened, request, save: () => provider.saveCustomDocument(document, token), state };
+  // Edits carry the revision the host announced last: it refuses others.
+  const revision = () => posted.findLast((event) => Number.isInteger(event.rev))?.rev ?? 0;
+  return { opened, request, revision, save: () => provider.saveCustomDocument(document, token), state };
 }

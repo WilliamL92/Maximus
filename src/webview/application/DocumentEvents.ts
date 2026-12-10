@@ -1,5 +1,6 @@
 import { formatText } from "../../protocol/format-text";
 import { clampPercent, megabytes, percentOf } from "../domain/format-numbers";
+import { CaretController } from "./CaretController";
 import { EditorContext } from "./EditorContext";
 import { HostEventOf } from "./host-events";
 import { LineHighlighter } from "./LineHighlighter";
@@ -10,6 +11,7 @@ import { Renderer } from "./Renderer";
 import { ReplaceController } from "./ReplaceController";
 import { ScrollController } from "./ScrollController";
 import { SearchController } from "./SearchController";
+import { ViewReload } from "./ViewReload";
 
 const progressLingerMs = 600;
 
@@ -22,6 +24,8 @@ export interface DocumentParts {
   readonly scroll: ScrollController;
   readonly search: SearchController;
   readonly replace: ReplaceController;
+  readonly caret: CaretController;
+  readonly reload: ViewReload;
 }
 
 /** The file's life as the host reports it: indexing, lines, edits applied. */
@@ -43,10 +47,13 @@ export class DocumentEvents {
 
   onReady(event: HostEventOf<"ready">): void {
     const { state, scheduler, text } = this.context;
-    const { progress, renderer, search, replace } = this.parts;
+    const { progress, renderer, search, replace, lines } = this.parts;
     state.lines.totalLines = event.totalLines;
+    state.sync.restart(event.rev, event.seen);
+    this.parts.reload.dropLines();
     this.parts.highlighter.setLanguage(event.language);
-    state.geometry.lineHeight = this.parts.lines.measure();
+    state.geometry.lineHeight = lines.measure();
+    lines.fitGutter(state.lines.totalLines);
     this.parts.scroll.resizeSpacer();
     progress.fill(100, text.done);
     scheduler.after(progressLingerMs, () => progress.hide());
@@ -62,31 +69,67 @@ export class DocumentEvents {
     replace.flushPending();
   }
 
+  /** An answer for a request made before the lines were renumbered is
+   *  obsolete, and whatever is visible was asked again since. */
   onLines(event: HostEventOf<"lines">): void {
     const { state } = this.context;
-    state.lines.receive(event.start, event.lines);
-    if (event.start < state.visibleEnd && event.start + event.lines.length > state.visibleStart) {
-      this.parts.renderer.render();
+    if (!Array.isArray(event.lines)) return;
+    const request = state.lines.settle(event.requestId);
+    if (!request || request.epoch !== state.sync.epoch) return;
+    state.lines.landed(request);
+    // An accepted answer carries the line count.
+    if (Number.isInteger(event.totalLines) && event.totalLines >= 0 && event.totalLines !== state.lines.totalLines) {
+      this.parts.reload.takeTotalLines(event.totalLines);
+      this.parts.caret.clampToFile();
     }
+    for (let i = 0; i < event.lines.length; i++) {
+      const line = event.start + i;
+      // Edited here since it was asked for.
+      if (state.sync.allows(line, event.requestId)) state.lines.set(line, event.lines[i]);
+    }
+    if (request.start < state.visibleEnd && request.end > state.visibleStart) this.parts.renderer.schedule();
   }
 
+  /** One line changed in the host: an undo or a redo of a line edit. */
   onInvalidate(event: HostEventOf<"invalidate">): void {
-    this.context.state.lines.invalidate(event.line);
-    this.parts.renderer.render();
+    const { state } = this.context;
+    state.sync.adopt(event.rev);
+    if (state.sync.sawAll(event.seen)) {
+      state.lines.invalidate(event.line);
+      this.parts.reload.touch(event.line);
+    } else {
+      // Edits of this view crossed it on the wire: they carry the previous
+      // revision and will not apply, yet they are shown.
+      this.parts.reload.dropLines();
+    }
+    this.parts.renderer.schedule();
   }
 
-  /** The host's word on an `editRange`: it has the line count; after an undo
-   *  the optimistic cache is stale and is fetched again. */
+  /** The host's word on the line structure: the answer to an `editRange`
+   *  (applied, or `undone`: turned down), or a change not made here (an
+   *  undo, a revert, a redo with `resync`). Then the view reloads, unless
+   *  it already shows the applied edit. */
   onEditRangeApplied(event: HostEventOf<"editRangeApplied">): void {
     const { state } = this.context;
-    if (event.totalLines !== state.lines.totalLines) {
-      state.lines.totalLines = event.totalLines;
-      this.parts.scroll.resizeSpacer();
-    }
-    if (!event.undone) return;
-    state.lines.clear();
+    state.sync.adopt(event.rev);
+    const awaited = state.sync.rangeReplyWanted !== 0 && event.requestId === state.sync.rangeReplyWanted;
+    if (awaited) state.sync.rangeReplyWanted = 0;
+    // While a later edit is on its way, this view is ahead of the message.
+    const settled = state.sync.sawAll(event.seen);
+    if (settled) this.parts.reload.takeTotalLines(event.totalLines);
+    if (!awaited && !event.undone && !event.resync) return;
+    this.parts.reload.dropLines();
     state.search.hits.clear();
+    if (settled) this.placeCaret(event);
     this.parts.renderer.render();
+  }
+
+  private placeCaret(event: HostEventOf<"editRangeApplied">): void {
+    const { caretLine, caretCol } = event;
+    this.parts.caret.clampToFile();
+    if (Number.isInteger(caretLine) && Number.isInteger(caretCol) && this.context.state.lines.totalLines > 0) {
+      this.parts.caret.placeAndReveal({ line: caretLine as number, col: caretCol as number });
+    }
   }
 
   onError(event: HostEventOf<"error">): void {

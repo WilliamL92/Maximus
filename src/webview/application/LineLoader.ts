@@ -6,7 +6,7 @@ export class LineLoader {
   readonly request = (start: number, end: number): void => {
     const { state, host } = this.context;
     const requestId = state.ids.next();
-    state.lines.markRequested(start, end);
+    state.lines.request(requestId, { start, end, epoch: state.sync.epoch });
     host.post({ type: "requestLines", start, end, requestId });
   };
 }

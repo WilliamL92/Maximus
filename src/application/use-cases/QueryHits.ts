@@ -27,6 +27,6 @@ export class QueryHits {
       return;
     }
     const hit = hits.at(navigateHits(hits.count, direction, current));
-    this.session.post({ type: "hitNav", requestId, hit, total: hits.count });
+    this.session.post({ type: "hitNav", requestId, hit, total: hits.count, truncated: hits.truncated });
   }
 }

@@ -1,7 +1,8 @@
 import { SparseLineIndex } from "./SparseLineIndex";
 
 const minParallelBytes = 16 * 1024 * 1024;
-const minBytesPerWorker = 4 * 1024 * 1024;
+/** Each extra worker must have this much to read to pay for its start. */
+const minBytesPerWorker = 8 * 1024 * 1024;
 
 export interface ByteRange {
   startByte: number;
@@ -10,12 +11,17 @@ export interface ByteRange {
 
 export interface LineRange extends ByteRange {
   startLine: number;
+  /** No line of the range has a higher number. */
+  endLine: number;
 }
 
-/** How many workers share a file: the setting (0 means one per core), never
- *  more than the cores, one below 16 MB, at least 4 MB each. */
-export function workerCount(size: number, requested: number, cores: number): number {
-  let count = !requested || requested <= 0 ? cores : Math.min(requested, cores);
+/** How many workers share a file: the setting (0, a negative or a non
+ *  numeric value means one per core), never more than the cores, one below
+ *  16 MB, at least 8 MB each. Taken whole: a fractional count once left the
+ *  end of the file unread. */
+export function workerCount(size: number, requested: unknown, cores: number): number {
+  const wanted = typeof requested === "number" && Number.isFinite(requested) ? Math.floor(requested) : 0;
+  let count = wanted >= 1 ? Math.min(wanted, cores) : cores;
   if (size < minParallelBytes) count = 1;
   return Math.max(1, Math.min(count, Math.floor(size / minBytesPerWorker)));
 }
@@ -32,23 +38,26 @@ export function splitBytes(size: number, count: number): ByteRange[] {
   return ranges;
 }
 
-/** Ranges that start on index anchors, so each worker knows the exact number
- *  of its first line without scanning; anchors evenly spaced by count
- *  balance the load as long as line lengths are even. */
+/** Up to `count` ranges of about the same number of bytes, each starting
+ *  on an index anchor: the first byte of a line whose number is known, so
+ *  no worker has to scan for it. */
 export function splitByAnchors(index: SparseLineIndex, size: number, count: number): LineRange[] {
-  const offsets = index.offsets;
-  if (count <= 1 || offsets.length <= 1) return [{ startByte: 0, endByte: size, startLine: 0 }];
-  const lastAnchor = offsets.length - 1;
-  const ranges: LineRange[] = [];
-  let previous = 0;
-  for (let i = 1; i <= count; i++) {
-    const isLast = i === count;
-    const anchor = isLast ? lastAnchor : Math.floor((i * lastAnchor) / count);
-    if (anchor <= previous) continue;
-    const startByte = offsets[previous];
-    const endByte = isLast ? size : offsets[anchor];
-    if (endByte > startByte) ranges.push({ startByte, endByte, startLine: previous * index.step });
-    previous = anchor;
+  const { anchorLines, anchorOffsets } = index;
+  const cuts = [0];
+  for (let i = 1; i < count && anchorOffsets.length > 1; i++) {
+    const anchor = index.anchorIndexForOffset(Math.floor((size / count) * i));
+    if (anchor > cuts[cuts.length - 1] && anchorOffsets[anchor] < size) cuts.push(anchor);
   }
+  const ranges: LineRange[] = [];
+  cuts.forEach((anchor, k) => {
+    const isLast = k === cuts.length - 1;
+    const startByte = anchorOffsets[anchor];
+    const endByte = isLast ? size : anchorOffsets[cuts[k + 1]];
+    if (endByte <= startByte) return;
+    const startLine = anchorLines[anchor];
+    // Every line holds at least one byte, but for the last one.
+    const endLine = isLast ? startLine + (endByte - startByte) + 1 : anchorLines[cuts[k + 1]];
+    ranges.push({ startByte, endByte, startLine, endLine });
+  });
   return ranges;
 }

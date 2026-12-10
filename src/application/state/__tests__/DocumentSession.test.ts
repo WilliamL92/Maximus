@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { InvalidRegexError } from "../../../domain/search/matcher";
-import { openSession, translator } from "../../__tests__/fakes";
-import { describeError } from "../../use-cases/describe-error";
+import { AbortFlag } from "../../../domain/cancel/AbortFlag";
+import { HitStore } from "../../../domain/search/HitStore";
+import { openSession } from "../../__tests__/fakes";
+
+const query = { query: "a", isRegex: false, caseSensitive: false, wholeWord: false };
 
 describe("DocumentSession", () => {
   it("posts to the webview only while one shows the file", async () => {
@@ -12,47 +14,45 @@ describe("DocumentSession", () => {
     expect(posted).toEqual([{ type: "dirty", dirty: true }]);
   });
 
-  it("raises the running search's abort flag", async () => {
+  it("stops the running search", async () => {
     const { session } = await openSession(["a"]);
     session.cancelSearch();
-    const abort = { aborted: false };
-    session.searchAbort = abort;
+    const abort = new AbortFlag();
+    session.search = { abort, query, requestId: 1, done: Promise.resolve(), started: true, finished: false };
     session.cancelSearch();
     expect(abort.aborted).toBe(true);
   });
 
-  it("reads original lines while its reader is open", async () => {
-    const { session } = await openSession(["zero", "one"]);
-    expect(await session.readOriginalLine(1)).toBe("one");
-    expect(await session.readOriginalLine(5)).toBe("");
-    await session.closeReader();
-    expect(await session.readOriginalLine(0)).toBe("");
+  it("counts the lines shown, edits included", async () => {
+    const { session } = await openSession(["a", "b", "c"]);
+    session.overlay.deletions.add(1);
+    session.overlay.insertions.set(0, ["x", "y"]);
+    session.overlay.changed();
+    expect([session.originalTotal(), session.virtualTotal()]).toEqual([3, 4]);
   });
 
   it("forgets its reader even when closing it fails", async () => {
-    const { session, readers } = await openSession(["a"]);
-    readers.failClose = true;
+    const { session, file } = await openSession(["a"]);
+    file.failClose = true;
     await session.closeReader();
     await session.closeReader();
     expect(session.reader).toBeUndefined();
-    expect(readers.closed).toBe(1);
+    expect(file.closed).toBe(1);
   });
 
-  it("counts no lines before indexing and closes on dispose", async () => {
-    const { session, readers } = await openSession([]);
-    session.index.totalLines = 0;
-    expect(session.originalTotal()).toBe(0);
-    readers.failClose = true;
+  it("stops everything once, and lets waiting reads go, on dispose", async () => {
+    const { session, file } = await openSession(["a"]);
+    const abort = new AbortFlag();
+    session.search = { abort, query, requestId: 1, done: Promise.resolve(), started: true, finished: false };
+    session.hits = new HitStore();
+    const cleaned: string[] = [];
+    session.onDispose(() => cleaned.push("timer"));
+    session.gate.close();
+    file.failClose = true;
     session.dispose();
+    await session.gate.passed();
     await Promise.resolve();
-    expect(readers.closed).toBe(1);
-  });
-});
-
-describe("describeError", () => {
-  it("translates our errors and trims the system's", () => {
-    expect(describeError(new InvalidRegexError("bad group"), translator)).toBe("Invalid regex: bad group");
-    expect(describeError(new Error("EBUSY: locked\n  at x"), translator)).toBe("EBUSY: locked");
-    expect(describeError(undefined, translator)).toBe("Unknown error");
+    expect([session.disposed, session.lifetime.aborted, abort.aborted, session.hits]).toEqual([true, true, true, undefined]);
+    expect([cleaned, file.closed]).toEqual([["timer"], 1]);
   });
 });

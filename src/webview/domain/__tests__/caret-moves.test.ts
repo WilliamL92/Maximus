@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { charTarget, clampPosition, lineTarget } from "../caret-moves";
 import { LineCache } from "../LineCache";
+import { fill } from "./cache-fixture";
 
 const lines = new LineCache();
 lines.totalLines = 4;
-lines.receive(0, ["abcd", "ef"]);
-lines.receive(3, ["last"]);
+fill(lines, 0, ["abcd", "ef"]);
+fill(lines, 3, ["last"]);
 
 describe("caret moves", () => {
   it("keeps a position in the file and in a cached line", () => {

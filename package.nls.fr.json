@@ -5,5 +5,6 @@
   "config.bufferLines": "Lignes préchargées hors de l’écran (au-dessus et au-dessous).",
   "config.autoOpenThresholdMB": "Taille de fichier (Mo) à partir de laquelle Maximus est suggéré.",
   "config.maxHitsInWebview": "Nombre maximal de résultats de recherche envoyés à la vue pour la navigation et la mise en évidence. Au-delà, le total reste exact mais seuls les premiers résultats sont navigables (évite de saturer la mémoire de la vue sur les fichiers de plusieurs Go).",
-  "config.searchWorkers": "Nombre de threads de travail pour la recherche et le remplacement. 0 = automatique (utilise os.availableParallelism()). 1 = un seul thread. Limité au nombre de cœurs disponibles."
+  "config.searchWorkers": "Nombre de threads de travail pour la recherche et le remplacement. 0 = automatique (utilise os.availableParallelism()). 1 = un seul thread. Limité au nombre de cœurs disponibles.",
+  "config.durableSave": "Attendre qu’un fichier réécrit soit physiquement sur le disque avant qu’il ne remplace l’original (Enregistrer, Enregistrer sous, Tout remplacer). Une coupure de courant juste après un enregistrement ne peut alors jamais laisser un fichier endommagé, mais l’enregistrement prend le temps d’écrire physiquement tout le fichier."
 }

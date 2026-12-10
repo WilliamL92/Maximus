@@ -12,7 +12,7 @@ describe("EditController", () => {
     const h = readyHarness(3, ["abc", "def", "ghi"]);
     h.editor.caret.place({ line: 1, col: 1 }, false);
     expect(press(h, "X")).toBe(true);
-    expect(h.host.posted).toEqual([{ type: "edit", line: 1, content: "dXef" }]);
+    expect(h.host.posted).toEqual([{ type: "edit", line: 1, content: "dXef", prev: "def", rev: 0 }]);
     expect(h.state.caret.head).toEqual({ line: 1, col: 2 });
     expect(h.status.dirty).toBe(webviewText.modified);
   });
@@ -23,7 +23,7 @@ describe("EditController", () => {
     h.editor.caret.place({ line: 1, col: 1 }, false);
     expect(press(h, "Enter")).toBe(true);
     expect(h.host.posted).toEqual([
-      { type: "editRange", fromLine: 1, fromCol: 1, toLine: 1, toCol: 1, replacement: "\n", requestId: 2 },
+      { type: "editRange", fromLine: 1, fromCol: 1, toLine: 1, toCol: 1, replacement: "\n", requestId: 2, rev: 0, expectFrom: "def" },
     ]);
     expect([h.state.lines.get(1), h.state.lines.get(2), h.state.lines.get(3)]).toEqual(["d", "ef", "ghi"]);
     expect(h.state.lines.totalLines).toBe(4);
@@ -45,7 +45,8 @@ describe("EditController", () => {
     const h = readyHarness(100, ["abc"]);
     h.state.caret.head = { line: 50, col: 0 };
     expect(press(h, "x")).toBe(false);
-    expect(h.host.posted).toEqual([{ type: "requestLines", start: 50, end: 51, requestId: 2 }]);
+    // Id 2 went to the window lines the ready answer left out.
+    expect(h.host.posted).toEqual([{ type: "requestLines", start: 50, end: 51, requestId: 3 }]);
   });
 
   it("deletes backward and forward", () => {
@@ -55,8 +56,8 @@ describe("EditController", () => {
     expect(h.state.caret.head).toEqual({ line: 1, col: 1 });
     expect(press(h, "Delete")).toBe(true);
     expect(h.host.posted).toEqual([
-      { type: "edit", line: 1, content: "df" },
-      { type: "edit", line: 1, content: "d" },
+      { type: "edit", line: 1, content: "df", prev: "def", rev: 0 },
+      { type: "edit", line: 1, content: "d", prev: "df", rev: 0 },
     ]);
     expect(h.state.caret.head).toEqual({ line: 1, col: 1 });
     expect(h.scheduler.pendingFrames).toBe(1);
@@ -80,7 +81,39 @@ describe("EditController", () => {
     const h = readyHarness(100, ["abc"]);
     h.state.caret.head = { line: 50, col: 0 };
     expect(press(h, "Backspace")).toBe(true);
-    expect(h.host.ofType("requestLines")).toEqual([{ type: "requestLines", start: 50, end: 51, requestId: 2 }]);
+    expect(h.host.ofType("requestLines")).toEqual([{ type: "requestLines", start: 50, end: 51, requestId: 3 }]);
+  });
+
+  it("types at the end of a line the caret was put past", () => {
+    const h = readyHarness(3, ["abc", "def", "ghi"]);
+    h.state.caret.head = { line: 0, col: 40 };
+    press(h, "X");
+    press(h, "Backspace");
+    expect(h.host.ofType("edit").map((edit) => edit.content)).toEqual(["abcX", "abc"]);
+  });
+
+  it("sends what the ends of a range held, and the current revision", () => {
+    const h = readyHarness(3, ["abc", "def", "ghi"]);
+    h.state.sync.rev = 4;
+    h.editor.caret.place({ line: 0, col: 3 }, false);
+    press(h, "Delete");
+    expect(h.host.ofType("editRange")).toEqual([
+      { type: "editRange", fromLine: 0, fromCol: 3, toLine: 1, toCol: 0, replacement: "", requestId: 2, rev: 4, expectFrom: "abc", expectTo: "def" },
+    ]);
+    expect(h.state.sync.editsSent).toBe(1);
+  });
+
+  it("waits for the answer of a range edit it could not show", () => {
+    const h = readyHarness(100, ["abc"]);
+    h.editor.caret.place({ line: 0, col: 1 }, false);
+    h.editor.caret.place({ line: 60, col: 1 }, true);
+    press(h, "x");
+    const sent = h.host.ofType("editRange");
+    expect(sent).toHaveLength(1);
+    expect(h.state.sync.rangeReplyWanted).toBe(sent[0].requestId);
+    expect(press(h, "y")).toBe(true);
+    expect(h.host.ofType("editRange")).toHaveLength(1);
+    expect(h.host.ofType("edit")).toEqual([]);
   });
 
   it("refuses edits during a Replace All and before indexing", () => {

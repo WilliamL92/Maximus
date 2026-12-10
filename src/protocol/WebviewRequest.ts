@@ -13,11 +13,13 @@ export interface ReplaceQuery extends SearchQuery {
 export type HitDirection = "first" | "last" | "next" | "prev" | "index";
 
 /** A message the webview posts to the extension host. The host trusts none of
- *  its fields: each one is validated where it is dispatched. */
+ *  its fields: each one is validated where it is dispatched. An edit carries
+ *  the revision it was computed against: the host applies only an edit of
+ *  its current revision. */
 export type WebviewRequest =
   | { type: "webviewReady" }
   | { type: "requestLines"; start: number; end: number; requestId: number }
-  | { type: "edit"; line: number; content: string }
+  | { type: "edit"; line: number; content: string; prev: string; rev: number }
   | {
       type: "editRange";
       fromLine: number;
@@ -26,6 +28,11 @@ export type WebviewRequest =
       toCol: number;
       replacement: string;
       requestId: number;
+      rev: number;
+      /** What the webview had on the first and last lines of the range;
+       *  absent when it did not have them. The host checks them. */
+      expectFrom?: string;
+      expectTo?: string;
     }
   | ({ type: "search"; requestId: number } & SearchQuery)
   | { type: "queryHitsRange"; requestId: number; lineFrom: number; lineTo: number }

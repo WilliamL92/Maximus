@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { numberedLines, readyHarness } from "./editor-harness";
+import { answerLines, numberedLines, readyHarness } from "./editor-harness";
 
 describe("ScrollController", () => {
   it("draws the rows under a scroll and drops the anchor", () => {
@@ -83,7 +83,8 @@ describe("Renderer", () => {
     const h = readyHarness(10_000);
     h.viewport.top = 1500 * 18;
     h.editor.scroll.onScroll();
-    h.editor.receive({ type: "lines", requestId: 1, start: 0, lines: numberedLines(3000) });
+    answerLines(h, numberedLines(3000));
+    h.scheduler.flushFrames();
     expect(h.state.lines.get(0)).toBe("line 0");
     expect(h.state.lines.get(1)).toBeUndefined();
     expect(h.state.lines.get(498)).toBe("line 498");

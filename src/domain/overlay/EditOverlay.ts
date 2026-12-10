@@ -1,25 +1,44 @@
-/** A frozen copy of the overlay, for undo and for backups. */
+import { LineRangeSet } from "./LineRangeSet";
+
+/** A frozen copy of the overlay, for backups; deleted lines as [start, end). */
 export interface OverlaySnapshot {
   patches: Array<[number, string]>;
   insertions: Array<[number, string[]]>;
-  deletions: number[];
+  deletions: Array<[number, number]>;
+}
+
+/** The overlay on the keys lo..hi included: restoring it undoes or redoes
+ *  one edit in O(size of the edit). */
+export interface OverlayDelta extends OverlaySnapshot {
+  lo: number;
+  hi: number;
+}
+
+function inKeys(key: number, lo: number, hi: number): boolean {
+  return key >= lo && key <= hi;
 }
 
 /** The unsaved edits of a document, keyed by original line number: memory
- *  grows with the edited lines, never with the file. Inserted lines sit
- *  just before the original line they are keyed by, even a deleted one. */
+ *  grows with the edits, never with the file nor with the deleted lines.
+ *  The overlay's own modules work on the three collections directly and
+ *  call `changed` after touching `insertions`. */
 export class EditOverlay {
-  private readonly patches = new Map<number, string>();
-  private readonly insertions = new Map<number, string[]>();
-  private readonly deletions = new Set<number>();
-  private interesting: number[] | null = null;
+  /** Rewritten original lines. */
+  readonly patches = new Map<number, string>();
+  /** Lines inserted just before an original line, deleted or not: the
+   *  save writes them at that line's offset. */
+  readonly insertions = new Map<number, string[]>();
+  readonly deletions = new LineRangeSet();
+  private keys: number[] | null = null;
+  private inserted = 0;
 
   isDirty(): boolean {
     return this.patches.size > 0 || this.insertions.size > 0 || this.deletions.size > 0;
   }
 
-  hasOnlyPatches(): boolean {
-    return this.patches.size > 0 && this.insertions.size === 0 && this.deletions.size === 0;
+  /** Lines were added or removed: the numbering shown is not the file's. */
+  hasStructure(): boolean {
+    return this.insertions.size > 0 || this.deletions.size > 0;
   }
 
   patchOf(line: number): string | undefined {
@@ -30,79 +49,45 @@ export class EditOverlay {
     return this.deletions.has(line);
   }
 
-  insertedBefore(line: number): readonly string[] | undefined {
-    return this.insertions.get(line);
+  insertedLine(origLine: number, offset: number): string | undefined {
+    const lines = this.insertions.get(origLine);
+    return lines && offset >= 0 && offset < lines.length ? lines[offset] : undefined;
+  }
+
+  /** Rewrites an inserted line; false when it no longer exists. */
+  setInsertedLine(origLine: number, offset: number, content: string): boolean {
+    const lines = this.insertions.get(origLine);
+    if (!lines || offset < 0 || offset >= lines.length) return false;
+    lines[offset] = content;
+    return true;
   }
 
   setLine(line: number, content: string): void {
     this.deletions.delete(line);
     this.patches.set(line, content);
-    this.changed();
   }
 
-  deleteLine(line: number): void {
+  /** The line shows what the file holds again. */
+  clearPatch(line: number): void {
     this.patches.delete(line);
-    this.deletions.add(line);
-    this.changed();
   }
 
-  /** Rewrites an inserted line; false when there is none at that place. */
-  setInserted(line: number, offset: number, content: string): boolean {
-    const inserted = this.insertions.get(line);
-    if (!inserted || offset >= inserted.length) return false;
-    inserted[offset] = content;
-    return true;
-  }
-
-  /** Inserts `lines` before original line `line`, after the first
-   *  `offset` lines already inserted there. Array spreads, not call
-   *  arguments: a paste of a million lines must not overflow the stack. */
-  insertAt(line: number, offset: number, lines: string[]): void {
-    const inserted = this.insertions.get(line) ?? [];
-    this.insertions.set(line, [...inserted.slice(0, offset), ...lines, ...inserted.slice(offset)]);
-    this.changed();
-  }
-
-  /** Drops inserted lines before `line` at the given offsets. */
-  removeInserted(line: number, offsets: number[]): void {
-    const inserted = this.insertions.get(line);
-    if (!inserted) return;
-    for (const offset of [...offsets].sort((a, b) => b - a)) {
-      if (offset >= 0 && offset < inserted.length) inserted.splice(offset, 1);
-    }
-    if (inserted.length === 0) this.insertions.delete(line);
-    this.changed();
-  }
-
-  /** The overlay applied to original lines read from line `start` on. */
-  applyToRange(start: number, lines: string[]): string[] {
-    const out: string[] = [];
-    lines.forEach((raw, i) => {
-      const line = start + i;
-      for (const inserted of this.insertions.get(line) ?? []) out.push(inserted);
-      if (!this.deletions.has(line)) out.push(this.patches.get(line) ?? raw);
-    });
-    return out;
-  }
-
-  /** Lines inserted at or past original line `line`, in order: those after
-   *  the end of the file when `line` is the line count. */
-  insertionsFrom(line: number): string[] {
-    const keys = [...this.insertions.keys()].filter((key) => key >= line).sort((a, b) => a - b);
-    return keys.flatMap((key) => this.insertions.get(key) ?? []);
+  /** The keys of `insertions`, sorted; cached until `changed`. */
+  insertionKeys(): readonly number[] {
+    if (this.keys) return this.keys;
+    this.keys = [...this.insertions.keys()].sort((a, b) => a - b);
+    this.inserted = 0;
+    for (const lines of this.insertions.values()) this.inserted += lines.length;
+    return this.keys;
   }
 
   virtualLineCount(originalTotal: number): number {
-    let count = originalTotal - this.deletions.size;
-    for (const inserted of this.insertions.values()) count += inserted.length;
-    return count;
+    this.insertionKeys();
+    return originalTotal + this.inserted - this.deletions.size;
   }
 
-  /** Original lines with insertions or a deletion, sorted: the only places
-   *  where virtual and original numbering part ways. */
-  interestingLines(): readonly number[] {
-    this.interesting ??= [...new Set([...this.insertions.keys(), ...this.deletions])].sort((a, b) => a - b);
-    return this.interesting;
+  changed(): void {
+    this.keys = null;
   }
 
   reset(): void {
@@ -113,21 +98,32 @@ export class EditOverlay {
   }
 
   snapshot(): OverlaySnapshot {
-    return {
-      patches: [...this.patches.entries()],
-      insertions: [...this.insertions.entries()].map(([line, lines]): [number, string[]] => [line, [...lines]]),
-      deletions: [...this.deletions],
-    };
+    const { patches, insertions, deletions } = this.captureDelta(-Infinity, Infinity);
+    return { patches, insertions, deletions };
   }
 
   restore(snapshot: OverlaySnapshot): void {
     this.reset();
-    for (const [line, content] of snapshot.patches) this.patches.set(line, content);
-    for (const [line, lines] of snapshot.insertions) this.insertions.set(line, [...lines]);
-    for (const line of snapshot.deletions) this.deletions.add(line);
+    this.restoreDelta({ ...snapshot, lo: -Infinity, hi: Infinity });
   }
 
-  private changed(): void {
-    this.interesting = null;
+  captureDelta(lo: number, hi: number): OverlayDelta {
+    const patches: Array<[number, string]> = [];
+    for (const [key, content] of this.patches) if (inKeys(key, lo, hi)) patches.push([key, content]);
+    const insertions: Array<[number, string[]]> = [];
+    for (const [key, lines] of this.insertions) if (inKeys(key, lo, hi)) insertions.push([key, lines.slice()]);
+    return { lo, hi, patches, insertions, deletions: this.deletions.clipped(lo, hi + 1) };
+  }
+
+  /** Puts the keys delta.lo..delta.hi back as they were captured. */
+  restoreDelta(delta: OverlayDelta): void {
+    const { lo, hi } = delta;
+    for (const key of this.patches.keys()) if (inKeys(key, lo, hi)) this.patches.delete(key);
+    for (const key of this.insertions.keys()) if (inKeys(key, lo, hi)) this.insertions.delete(key);
+    this.deletions.removeRange(lo, hi + 1);
+    for (const [key, content] of delta.patches) this.patches.set(key, content);
+    for (const [key, lines] of delta.insertions) this.insertions.set(key, lines.slice());
+    for (const [start, end] of delta.deletions) this.deletions.addRange(start, end);
+    this.changed();
   }
 }

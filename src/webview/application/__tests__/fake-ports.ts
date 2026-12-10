@@ -63,9 +63,19 @@ export class FakeLinesView implements LinesView {
   offset = Number.NaN;
   cleared = 0;
   carets = 0;
+  gutterFor = -1;
+  forgotten = 0;
 
   measure(): number {
     return this.lineHeight;
+  }
+
+  fitGutter(totalLines: number): void {
+    this.gutterFor = totalLines;
+  }
+
+  forgetDrawn(): void {
+    this.forgotten++;
   }
 
   clear(): void {

@@ -6,10 +6,11 @@ import { HostEventOf } from "./host-events";
 import { ReplaceView } from "./ports/ReplaceView";
 import { SearchView } from "./ports/SearchView";
 import { StatusView } from "./ports/StatusView";
+import { CaretController } from "./CaretController";
 import { Renderer } from "./Renderer";
 import { SaveController } from "./SaveController";
-import { ScrollController } from "./ScrollController";
 import { SearchController } from "./SearchController";
+import { ViewReload } from "./ViewReload";
 
 export interface ReplaceParts {
   readonly view: ReplaceView;
@@ -18,10 +19,12 @@ export interface ReplaceParts {
   readonly status: StatusView;
   readonly save: SaveController;
   readonly renderer: Renderer;
-  readonly scroll: ScrollController;
+  readonly reload: ViewReload;
+  readonly caret: CaretController;
 }
 
-/** Replace All: the host confirms, rewrites the file and reindexes it. */
+/** Replace All: the host confirms, then rewrites the file in a worker that
+ *  hands the new index back with it. */
 export class ReplaceController {
   private pending: ReplaceQuery | null = null;
 
@@ -31,7 +34,7 @@ export class ReplaceController {
   ) {}
 
   run(): void {
-    const { state, host, text } = this.context;
+    const { state, text } = this.context;
     const { view, searchView } = this.parts;
     const { query, isRegex, caseSensitive, wholeWord } = searchView.query();
     if (!query || view.isBusy()) return;
@@ -41,10 +44,7 @@ export class ReplaceController {
       view.setNote(text.waitingForIndexing);
       return;
     }
-    // window.confirm() is disabled in webviews: the host asks the user.
-    view.setBusy(true);
-    view.setNote(text.confirming);
-    host.post({ type: "confirmReplaceAll", ...replace });
+    this.ask(replace);
   }
 
   /** Runs the Replace All asked for while the file was indexing. */
@@ -52,30 +52,29 @@ export class ReplaceController {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;
-    const { view } = this.parts;
-    view.setBusy(true);
-    view.setNote("");
-    this.showProgress(0, 0, undefined);
-    this.lock(true);
-    this.context.host.post({ type: "replaceAll", ...pending });
+    this.ask(pending);
   }
 
+  /** The file is being rewritten: editing waits until it is done (banner
+   *  and lock), search and scrolling stay available. */
   onProgress(event: HostEventOf<"replaceProgress">): void {
-    this.showProgress(percentOf(event.bytesProcessed, event.totalBytes), event.replacements, event.stage);
+    if (!this.context.state.replaceLocked) this.lock(true);
+    this.parts.view.setBusy(true);
+    this.showProgress(percentOf(event.bytesProcessed, event.totalBytes), event.replacements);
     this.parts.view.setNote("");
   }
 
-  onReindex(): void {
-    this.showProgress(0, undefined, "reindex");
-  }
-
+  /** The host rewrote the file: the loaded lines go, and the search runs
+   *  again on the new text. */
   onDone(event: HostEventOf<"replaceDone">): void {
     const { state, text } = this.context;
+    const { reload } = this.parts;
     this.finish(formatText(text.replacements, event.replacements.toLocaleString()));
-    // The host rewrote the file: drop the cached lines and search the new text.
-    state.lines.totalLines = event.totalLines;
-    this.parts.scroll.resizeSpacer();
-    state.lines.clear();
+    state.sync.adopt(event.rev);
+    const settled = state.sync.sawAll(event.seen);
+    if (settled) reload.takeTotalLines(event.totalLines);
+    reload.dropLines();
+    if (settled) this.parts.caret.clampToFile();
     state.search.reset();
     this.parts.save.setDirty(false);
     this.parts.status.setStatus(formatText(text.savedAfterReplace, megabytes(event.totalBytes)));
@@ -106,13 +105,21 @@ export class ReplaceController {
     this.parts.view.setLocked(locked);
   }
 
-  private showProgress(percent: number, replacements: number | undefined, stage: "reindex" | undefined): void {
+  /** window.confirm() is disabled in webviews: the host asks the user
+   *  natively, and editing locks at the first progress. */
+  private ask(replace: ReplaceQuery): void {
+    const { view } = this.parts;
+    view.setBusy(true);
+    view.setNote(this.context.text.confirming);
+    this.context.host.post({ type: "confirmReplaceAll", ...replace });
+  }
+
+  private showProgress(percent: number, replacements: number | undefined): void {
     const { text } = this.context;
     const clamped = clampPercent(percent);
     const shown = clamped.toFixed(1);
-    let label = formatText(text.replacingPercent, shown);
-    if (stage === "reindex") label = formatText(text.reindexingPercent, shown);
-    else if (replacements != null) label = formatText(text.replacingPercentCount, shown, replacements.toLocaleString());
+    const label =
+      replacements != null ? formatText(text.replacingPercentCount, shown, replacements.toLocaleString()) : formatText(text.replacingPercent, shown);
     this.parts.view.showProgress(clamped, label);
   }
 }

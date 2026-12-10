@@ -38,9 +38,10 @@ renderer must escape its source the same way.
 `WebviewRouter.dispatch` is the boundary: a message that is not an object
 with a known string `type`, or whose fields fail `parse-request.ts`, is
 dropped (or answered with the protocol's refusal, such as `replaceCancelled`).
-Integers through `Number.isInteger`, lines below the line count (or 2^30
-while it is small), windows of at most 2^20 lines, edits of at most 8 MiB,
-queries and replacements of at most 64 KiB. Validation runs once per
+Integers through `Number.isSafeInteger`, windows of at most 2^16 lines,
+edits of at most 8 MiB, queries and replacements of at most 64 KiB. An edit
+also names the revision and the text it was made on: the host applies it
+only to that text (`extension-host` skill, *Revisions*). Validation runs once per
 message, never in a per-line loop. A new message gets its parser and its
 router test before it gets a handler.
 
@@ -48,26 +49,45 @@ router test before it gets a handler.
 
 Through `describeError` / `safeErrorMessage` only: the first line of the
 message, at most 500 characters, never a stack. Our own errors
-(`InvalidRegexError`) are translated; a system message stays as the system
-wrote it.
+(`MaximusError`, by code) and the usual system errors (`EPERM`, `EBUSY`,
+`EACCES`, `EROFS`, `ENOSPC`, `EDQUOT`, `ENOENT`) are translated; any other
+system message stays as the system wrote it.
 
 ## Temporary files and renames (`src/adapters/fs/`)
 
 - Name: `<file>.maximus-tmp-<timestamp>-<16 hex from crypto>`
   (`temp-path.ts`), opened with `'wx'` (`O_EXCL`): a planted file or
   symlink makes the save fail instead of being followed.
+- Owner only (0600) while it is filled, then given the file's mode and
+  owner before the rename (`temp-attrs.ts`): a rewrite never widens who can
+  read the file.
+- A symbolic link is written through, never replaced by a plain file
+  (`write-target.ts`); a file that is not a regular file, or is read-only,
+  is refused before any byte is copied.
 - Removed on every error path; `FsTempSweeper` removes what an interrupted
-  save left when the file is opened again.
-- The reader is closed before the rename (Windows refuses to replace an open
-  file), and `safeRename` retries `EPERM`, `EBUSY` and `EACCES` with a short
-  backoff (an antivirus or the indexer holding the file).
+  save left when the file is opened again (only the exact names saves give,
+  none touched in the last 30 s).
+- Every handle on the file is given back before the rename
+  (`FileAccess.release`, workers ended): Windows refuses to replace an open
+  file. `safeRename` retries `EPERM`, `EBUSY` and `EACCES` on Windows with a
+  short backoff (an antivirus or the indexer holding the file), `EBUSY`
+  elsewhere.
+
+## A file changed by another program
+
+The pending edits name lines of the file as it was indexed. `DiskCheck`
+compares the file with the identity recorded then (size, modification
+time, a digest of a few samples) and refuses to write over a file another
+program rewrote; a file that only grew is saved. A hot exit backup applies
+only to the file it was made on, and every field of it is checked before
+use (`backup-file.ts`).
 
 ## The user's regex
 
 It is compiled once on the host to reject an invalid one early
-(`workerRegex`), then in each worker. A catastrophic pattern only burns the
-workers: cancelling the search terminates them, and the host stays
-responsive.
+(`workerRegex`), and runs only in workers, for a search and for Replace All.
+A catastrophic pattern only burns the workers: cancelling the search
+terminates them, and the host stays responsive.
 
 ## The release secrets
 

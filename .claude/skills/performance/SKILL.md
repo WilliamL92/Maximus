@@ -16,10 +16,19 @@ shared by every extension: blocking it freezes all of VS Code.
   on the host's main thread: it belongs in a worker.
 - `text.split("\n")` on more than a chunk; a `Hit[]` of all hits; a
   per-line `postMessage`; one message per chunk without a gate.
-- A full reindex after an in-place save (no byte moved), or after a surgical
-  rewrite that returned `shifts` (`patchSparseIndex` instead).
-- A sequential `await read; await write` copy loop: `ByteCopier` overlaps
-  the next read with the current write (16 MB ping-pong buffers).
+- A full reindex after a save: an in-place save moves no byte, and a
+  rewrite patches the index (`patchSparseIndex`, lines added or removed
+  included).
+- A sequential `await read; await write` copy loop: `EditedCopy` overlaps
+  the next read with the current write (16 MB ping-pong buffers) and sends
+  each window out in one gathered write.
+- An asynchronous `open` or `close` of the file in a worker: a worker
+  terminated while a close is pending keeps the descriptor, and Windows
+  then refuses every rename of the file (saves failed with `EPERM`). Workers
+  use `openSync` / `closeSync`, and `run-workers.ts` settles only once every
+  thread is gone.
+- A view (`subarray`) per small copy in a per-match loop: `Buffer#copy`
+  allocates nothing, and Replace All copies twice per replacement.
 - A constant pixel threshold for "scrolled to the bottom": the scrollbar is
   compressed above 30 million pixels (`webview` skill).
 - `Buffer.concat` of the carry with each 4 MB chunk in a tight loop, or a new
@@ -29,11 +38,17 @@ shared by every extension: blocking it freezes all of VS Code.
 
 - **Workers for scans.** `WorkerIndexBuilder` and `WorkerSearchEngine` run
   one worker per core (`workerCount`: the `maximus.searchWorkers` setting,
-  one below 16 MB, at least 4 MB each). Ranges start on index anchors
+  never more than the cores, one below 16 MB, at least 8 MB each); Replace
+  All runs in one worker. Search ranges start on index anchors
   (`splitByAnchors`), so a worker knows its first line number without a
   scan.
-- **Typed arrays across threads**, transferred, never copied: line starts as
-  `Float64Array`, hits as `Int32Array`/`Int16Array` batches of 16,384.
+- **Typed arrays across threads**, transferred, never copied: anchors as
+  `Float64Array`, hits in batches of 16,384 (lines `Uint32Array`, or
+  `Float64Array` past 4 billion lines; columns `Uint32Array`; lengths
+  `Uint16Array`).
+- **One queue per document**: saves, edits and Replace All never run side
+  by side, so no lock is held during a long write; reads wait only for the
+  edits before them (`extension-host` skill).
 - **Gates on progress**: `PermilleGate` (a new per mille) or `IntervalGate`
   (80 ms), created per operation.
 - **`Buffer.indexOf`** (memchr / memmem) over hand-written byte loops.
@@ -45,13 +60,13 @@ shared by every extension: blocking it freezes all of VS Code.
 
 | Path | Cost | Code |
 |------|------|------|
-| Open | one parallel scan for line feeds | `OpenDocument`, `index-worker.ts`, `merge-line-starts.ts` |
-| Read 60 lines | seek to the anchor, scan at most `indexEveryNLines` lines | `FsLineReader`, `line-offsets.ts` |
+| Open | one parallel scan for line feeds, four bytes at a time; one anchor kept per `step` lines | `OpenDocument`, `index-worker.ts`, `merge-anchors.ts` |
+| Read 60 lines | seek to the anchor or a nearer recent line start, scan at most `indexEveryNLines` lines | `FsLineReader`, `ReadHints`, `line-offsets.ts` |
 | Search | parallel scan, literal (`LiteralScanner`, memmem) or regex per line (`RegexScanner`) | `WorkerSearchEngine` |
-| Save, same byte lengths | `pwrite` of the edited lines only | `in-place-save.ts` |
-| Save, other lengths | copy of untouched bytes, no decoding | `surgical-rewrite.ts`, `byte-copy.ts` |
-| Index after a save | nothing, a shift, or a rebuild | `SaveDocument.refreshIndex` |
-| Replace All | streamed, line by line, into a temporary file | `StreamReplaceWriter`, `line-stream.ts` |
+| Save, same byte lengths | the edited lines written over the old bytes | `in-place-save.ts` |
+| Save, other lengths | copy of untouched bytes, no decoding | `EditedCopy.ts`, `plan-edits.ts` |
+| Index after a save | nothing, a patch, or (rarely) a rebuild | `SaveDocument`, `patch-sparse-index.ts` |
+| Replace All | one worker: a literal on raw bytes, a regex per line; it returns the new file's anchors | `replace-worker.ts`, `WorkerReplaceEngine` |
 
 ## Bench
 

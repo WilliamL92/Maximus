@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { planDelete, planInsert } from "../edit-plan";
 import { LineCache } from "../LineCache";
+import { fill } from "./cache-fixture";
 
 const lines = new LineCache();
 lines.totalLines = 6;
-lines.receive(0, ["abc", "de"]);
-lines.receive(4, ["xy"]);
+fill(lines, 0, ["abc", "de"]);
+fill(lines, 4, ["xy"]);
 
 const selection = { fromLine: 0, fromCol: 1, toLine: 1, toCol: 1 };
 
@@ -15,6 +16,7 @@ describe("planInsert", () => {
       kind: "line",
       line: 0,
       content: "aZbc",
+      prev: "abc",
       caretCol: 2,
     });
   });
@@ -48,12 +50,14 @@ describe("planDelete", () => {
       kind: "line",
       line: 0,
       content: "ac",
+      prev: "abc",
       caretCol: 1,
     });
     expect(planDelete("forward", { line: 0, col: 0 }, null, lines)).toEqual({
       kind: "line",
       line: 0,
       content: "bc",
+      prev: "abc",
       caretCol: null,
     });
   });
@@ -73,7 +77,7 @@ describe("planDelete", () => {
     expect(planDelete("backward", { line: 0, col: 0 }, null, lines)).toEqual({ kind: "none" });
     const last = new LineCache();
     last.totalLines = 1;
-    last.receive(0, ["only"]);
+    fill(last, 0, ["only"]);
     expect(planDelete("forward", { line: 0, col: 4 }, null, last)).toEqual({ kind: "none" });
   });
 

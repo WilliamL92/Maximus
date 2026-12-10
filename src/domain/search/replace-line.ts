@@ -19,16 +19,3 @@ export function expandReplacement(template: string, args: unknown[]): string {
 export function replacementTemplate(replacement: string, isRegex: boolean): string {
   return isRegex ? replacement : replacement.replace(/\$/g, "$$$$");
 }
-
-/** One line after Replace All, and how many matches it replaced. */
-export function replaceLine(line: string, matcher: RegExp, template: string): { text: string; count: number } {
-  matcher.lastIndex = 0;
-  if (!matcher.test(line)) return { text: line, count: 0 };
-  matcher.lastIndex = 0;
-  let count = 0;
-  const text = line.replace(matcher, (...args: unknown[]) => {
-    count++;
-    return expandReplacement(template, args);
-  });
-  return { text, count };
-}

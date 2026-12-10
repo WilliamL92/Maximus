@@ -9,10 +9,11 @@ const readRange = async (start: number, count: number) => file.slice(start, star
 /** l0, IN-A, IN-B, l1, L2 (patched), l4 (l3 deleted), IN-C, l5 */
 function edited(): EditOverlay {
   const overlay = new EditOverlay();
-  overlay.insertAt(1, 0, ["IN-A", "IN-B"]);
+  overlay.insertions.set(1, ["IN-A", "IN-B"]);
   overlay.setLine(2, "L2");
-  overlay.deleteLine(3);
-  overlay.insertAt(5, 0, ["IN-C"]);
+  overlay.deletions.add(3);
+  overlay.insertions.set(5, ["IN-C"]);
+  overlay.changed();
   return overlay;
 }
 
@@ -35,6 +36,24 @@ describe("virtualToOrig", () => {
   it("has nothing before the start or past the end", () => {
     expect(virtualToOrig(edited(), -1, file.length)).toBeNull();
     expect(virtualToOrig(edited(), 8, file.length)).toBeNull();
+  });
+});
+
+describe("virtualToOrig without structure", () => {
+  it("is the identity while no line was added or removed", () => {
+    const overlay = new EditOverlay();
+    overlay.setLine(1, "patched");
+    expect(virtualToOrig(overlay, 2, 3)).toEqual({ origLine: 2, insertOffset: -1 });
+    expect(virtualToOrig(overlay, 3, 3)).toBeNull();
+  });
+
+  it("still shows lines inserted inside a deleted block", () => {
+    const overlay = new EditOverlay();
+    overlay.deletions.addRange(1, 4);
+    overlay.insertions.set(2, ["kept"]);
+    overlay.changed();
+    expect(virtualToOrig(overlay, 1, 6)).toEqual({ origLine: 2, insertOffset: 0 });
+    expect(virtualToOrig(overlay, 2, 6)).toEqual({ origLine: 4, insertOffset: -1 });
   });
 });
 
@@ -69,6 +88,23 @@ describe("applyToVirtualRange", () => {
     expect(await applyToVirtualRange(edited(), { start: 3, end: 3, originalTotal: file.length }, readRange)).toEqual([]);
   });
 
+  it("reads apart original lines far from each other", async () => {
+    const reads: Array<[number, number]> = [];
+    const overlay = new EditOverlay();
+    overlay.deletions.addRange(1, 999);
+    overlay.changed();
+    const big = { start: 0, end: 2, originalTotal: 1000 };
+    const lines = await applyToVirtualRange(overlay, big, async (start, count) => {
+      reads.push([start, count]);
+      return Array.from({ length: count }, (_, k) => `line ${start + k}`);
+    });
+    expect(lines).toEqual(["line 0", "line 999"]);
+    expect(reads).toEqual([
+      [0, 1],
+      [999, 1],
+    ]);
+  });
+
   it("reads nothing for a window fully past the end or of inserted lines only", async () => {
     let calls = 0;
     const counting = async (start: number, count: number) => {
@@ -77,7 +113,8 @@ describe("applyToVirtualRange", () => {
     };
     expect(await applyToVirtualRange(edited(), { start: 9, end: 12, originalTotal: file.length }, counting)).toEqual([]);
     const onlyInserted = new EditOverlay();
-    onlyInserted.insertAt(0, 0, ["only"]);
+    onlyInserted.insertions.set(0, ["only"]);
+    onlyInserted.changed();
     expect(await applyToVirtualRange(onlyInserted, { start: 0, end: 1, originalTotal: 0 }, counting)).toEqual(["only"]);
     expect(calls).toBe(0);
   });

@@ -19,72 +19,124 @@ handle: its `record(undo, redo, label)` puts an edit on VS Code's undo stack.
 awaiting it, so VS Code's loading screen does not stay up while the file is
 indexed.
 
+**Every change goes through one queue.** Edits, undo, redo, save, Save As,
+revert and Replace All run one at a time, in the order asked, in the
+session's `TaskQueue`: a key typed during a save lands on top of the saved
+file. Line reads wait for the edits queued before them (`editsApplied`),
+never behind a long task. Around a rename the `FileGate` closes:
+`FileAccess.release` gives back every handle on the file (reader, search
+workers) and `reacquire` reopens them once the index matches the new file;
+a search cut short starts over under the same request id.
+
 ## Opening
 
 `OpenDocument` waits for the webview's `webviewReady` (at most 3 s: progress
 sent earlier would be lost), sweeps temporary files an interrupted save
-left, indexes, opens the reader, and posts `ready` with the line count and
-the language highlight.js should use (`detect-language.ts`).
+left, indexes, opens the reader, records the file's identity, applies a hot
+exit backup if there is one, and posts `ready` with the line count, the
+language highlight.js should use (`detect-language.ts`) and the revision.
 
 ## The index
 
 `SparseLineIndex.offsets[k]` is the byte where line `k * step` starts
-(`step` = `maximus.indexEveryNLines`, 1,000). `totalLines` counts a last line
-without a final line feed (`hasTrailingLine`). `anchorOf(line)` gives the
-anchor and the lines to skip from it. Workers report every line start of
-their range; `mergeLineStarts` keeps one per step.
+(`step` = `maximus.indexEveryNLines`, 1,000, cleaned by `sanitizeStep`).
+`totalLines` counts a last line without a final line feed
+(`hasTrailingLine`). `anchorOf(line)` gives the anchor and the lines to skip
+from it. Each index worker counts the line feeds of its share four bytes at
+a time (`newline-scan.ts`) and returns one anchor every `step` lines;
+`mergeAnchors` joins the shares. Workers open and close the file
+synchronously (see *Workers* in the `performance` skill).
 
 ## Virtual lines and the overlay
 
 The webview numbers lines after the edits ("virtual" lines). `EditOverlay`
-holds patches (a rewritten original line), deletions and insertions (lines
-inserted before an original line, by offset); `interestingLines()` lists the
-original lines where the numbering moves. `virtualToOrig` maps a virtual line
-to its source in O(edited lines); `applyToVirtualRange` builds a window with
+holds patches (a rewritten original line), deletions (a `LineRangeSet`: a
+deleted selection of millions of lines is one range) and insertions (lines
+inserted before an original line). `virtualToOrig` maps a virtual line to
+its source in O(edited lines); `applyToVirtualRange` builds a window with
 one read of the original lines it covers. `replaceVirtualRange` applies any
-range edit (typing Enter, joining lines, pasting several lines).
+range edit (Enter, joining lines, pasting several lines) in O(size of the
+edit).
 
-Undo: `EditLine` records the text shown before the edit; `EditRange` records
-snapshots of the overlay before and after (O(edited lines)). A failed range
-edit restores the snapshot.
+## Revisions: an edit applies to the text it was made on
+
+The session counts a revision, bumped whenever line numbers or contents
+change under the webview (undo, redo, revert, a reload after a save,
+Replace All). Every `edit` and `editRange` carries the revision it was
+computed on, and the text the webview had (`prev`, `expectFrom`,
+`expectTo`). `EditReplies.admit` refuses an edit of another revision; a
+refused or failed edit bumps the revision and resynchronises the webview
+(`editRangeApplied` with `resync`), so the keys typed after it are refused
+too instead of landing at the wrong place. Events that change the text
+carry `rev` and `seen` (edits received): the webview trusts their line
+count only when it has no edit in flight.
+
+A line longer than 64 KB reaches the webview cut, with a mark: editing it
+in place is refused (its text is not all there); a range edit may still
+replace or delete it whole.
+
+Undo and redo: `UndoLog` keeps the host's order, `HistorySync` and
+`SavedState` keep VS Code's modified mark true. `EditLine` records the text
+shown before the edit; `EditRange` records snapshots of the overlay before
+and after (O(edited lines)). After a save that moved lines, the edits
+before it can no longer be undone: the webview gets an error and reloads.
 
 ## Search and hits
 
 `RunSearch` cancels the search before it, runs `WorkerSearchEngine`, streams
 the count every 80 ms and the progress per mille, and keeps the sealed
-`HitStore`. The webview never receives all hits: it asks `queryHitsRange`
-for the lines it shows and `queryHitNav` (`first`, `last`, `next`, `prev`,
-`index`) to move between them.
+`HitStore`. Hits are capped by the machine's memory (`hit-limit.ts`, 16 M to
+268 M): past the cap the workers stop and `searchDone` says `truncated`.
+The webview never receives all hits: it asks `queryHitsRange` for the lines
+it shows (at most 50,000 hits a query) and `queryHitNav` (`first`, `last`,
+`next`, `prev`, `index`) to move between them. A search runs on the file on
+disk, not on unsaved edits.
 
 ## Saving
 
-`SaveDocument` closes the reader (the file may be renamed over), then
-`FsOverlayWriter.save`:
+`SaveDocument` runs in the queue:
 
-1. **In place** when the overlay holds only patches whose bytes keep their
-   length: `pwrite` of those lines. The index holds.
-2. **Surgical rewrite** otherwise: a temporary file gets the untouched bytes
-   copied in 16 MB blocks and the edited lines written between them, then
-   replaces the file. When no line was added, removed or split, it returns
-   byte `shifts` and the index is patched (`patchSparseIndex`); otherwise
-   the index is rebuilt.
+1. **`DiskCheck`** compares the file with the identity recorded when it was
+   indexed (size, modification time, a digest of a few samples): a file
+   another program rewrote is never written over (`changedOnDisk`); a file
+   that only grew (a log) is saved and its new lines kept.
+2. **`FsOverlayWriter.save`** plans byte edits (`plan-edits.ts`, every line
+   keeps its own terminator, inserted lines take their neighbour's), then:
+   - **in place** when every edit keeps its byte length: the bytes are
+     written over the old ones and flushed. No rename, the index holds;
+   - **a rewrite** otherwise: `EditedCopy` copies the untouched bytes with
+     two 16 MB buffers taking turns and writes the edits between them into
+     a temporary file (`temp-file.ts`), which gets the file's mode and owner
+     and replaces it. A symbolic link is written through, a read-only file
+     is refused. `maximus.durableSave` flushes the copy before the rename
+     and the folder after it.
+3. The reader is released for the rename only, then **the index is
+   patched** (`patchSparseIndex`, lines added and removed included); it is
+   rebuilt only when the patch would degrade it or the file grew behind the
+   host's back (the revision is bumped then).
 
-Then the overlay is reset, the reader reopened, and `saved` posted. On
-failure: `saveError`, the reader reopened, the edits kept, and the error
-rethrown so VS Code keeps the file dirty.
+On failure: `saveError`, the edits kept, the reader reopened, and the error
+rethrown so VS Code keeps the file dirty. A save that succeeded but whose
+file cannot be read back empties the index and tells the user to reopen it.
 
 ## Replace All
 
-`ReplaceAll` asks first (`VscodeReplaceConfirmation`, a modal dialog),
-refuses while edits are unsaved, then `StreamReplaceWriter` streams the file
-line by line through the matcher into a temporary file, closes the reader
-before the rename, and the file is indexed again (`replaceStage`).
+`ReplaceAll` asks first (`VscodeReplaceConfirmation`, a modal dialog, for
+both message kinds) and refuses while edits are unsaved. Then the replace
+worker reads the file and writes a temporary file: a literal on raw bytes
+(`LiteralReplacer`, unmatched bytes copied as they are), a regex line by
+line as `String#replace` would (`RegexReplacer`, a line over 256 MB is
+refused). The worker finds the new file's anchors as it writes, so the
+index is installed without a scan. Nothing matched: the file is not touched.
+The webview locks editing from the first progress message.
 
 ## Save As, backup, revert
 
-`StreamCopyWriter` writes the file with its edits to the new path.
-`backupCustomDocument` writes the overlay's snapshot as JSON next to VS
-Code's backups (hot exit). Revert drops the overlay.
+Save As is the same binary copy as a save, written to the new path.
+`backupCustomDocument` writes the overlay and the file's identity as JSON
+next to VS Code's backups (hot exit); reopening applies it only to the very
+file it was made on. Revert drops the overlay and reads the file again when
+it changed on disk; the webview reloads.
 
 ## Adding a message
 
@@ -95,17 +147,10 @@ Code's backups (hot exit). Revert drops the overlay.
 
 ## Known limits (behaviour kept as it was)
 
-- A line longer than 256 KiB is read in pieces; past 64 KiB a line is shown
-  truncated with a mark.
-- Save As writes line feeds only and ends the file with one.
-- In a file ending without a line feed, a line inserted after the last line
-  joins it on save.
-- A regex match that straddles two 4 MB chunks can miss a multibyte
-  character at the boundary.
-- Revert clears the edits but leaves the lines on screen until they are
-  read again.
-- A confirmed Replace All does not lock editing (neither side refuses an
-  edit while the file is rewritten); only one queued during indexing shows
-  the lock banner.
+- Past 64 KB a line is shown cut, with a mark; it can be replaced or
+  deleted whole, not edited in place.
+- A regex search reads a line whole up to 64 MB; a longer line is searched
+  in pieces, and a match across a cut is missed.
+- A search runs on the file on disk: unsaved edits are not searched.
 - The `maximus.autoOpenThresholdMB` and `maximus.maxHitsInWebview` settings
   are declared but read by nothing.

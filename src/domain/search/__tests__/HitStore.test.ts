@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { navigateHits } from "../hit-navigation";
 import { HitChunk, HitStore } from "../HitStore";
 
-function chunk(hits: Array<[number, number, number]>, spare = 2): HitChunk {
+function chunk(hits: Array<[number, number, number]>, spare = 2, wide = false): HitChunk {
   const size = hits.length + spare;
-  const lines = new Int32Array(size);
-  const cols = new Int32Array(size);
-  const lens = new Int16Array(size);
+  const lines = wide ? new Float64Array(size) : new Uint32Array(size);
+  const cols = new Uint32Array(size);
+  const lens = new Uint16Array(size);
   hits.forEach(([line, column, length], i) => {
     lines[i] = line;
     cols[i] = column;
@@ -39,6 +39,30 @@ describe("HitStore", () => {
     expect(store.hitsInRange(13, 20)).toEqual([]);
   });
 
+  it("crosses batches, stops at the limit asked and refuses a reversed range", () => {
+    const store = sealedStore();
+    expect(store.hitsInRange(0, 20).map((hit) => hit.line)).toEqual([1, 4, 4, 10, 12]);
+    expect(store.hitsInRange(0, 20, 2).map((hit) => hit.index)).toEqual([0, 1]);
+    expect(store.hitsInRange(0, 20, -3)).toEqual([]);
+    expect(store.hitsInRange(9, 4)).toEqual([]);
+  });
+
+  it("keeps line numbers past 4 billion", () => {
+    const store = new HitStore();
+    store.appendBatch(0, chunk([[2 ** 33, 1, 2]], 0, true));
+    store.seal();
+    expect(store.hitsInRange(2 ** 33, 2 ** 33)).toEqual([{ line: 2 ** 33, column: 1, length: 2, index: 0 }]);
+  });
+
+  it("ignores empty batches and batches after the seal", () => {
+    const store = new HitStore();
+    store.appendBatch(0, chunk([]));
+    store.seal();
+    store.appendBatch(0, chunk([[1, 1, 1]]));
+    expect([store.count, store.truncated]).toEqual([0, false]);
+    expect(store.hitsInRange(0, 5)).toEqual([]);
+  });
+
   it("answers nothing before it is sealed or out of bounds", () => {
     const store = new HitStore();
     store.appendBatch(0, chunk([[1, 1, 1]]));
@@ -48,6 +72,7 @@ describe("HitStore", () => {
     store.seal();
     expect(store.at(-1)).toBeNull();
     expect(store.at(1)).toBeNull();
+    expect(store.at(0.5)).toBeNull();
   });
 });
 

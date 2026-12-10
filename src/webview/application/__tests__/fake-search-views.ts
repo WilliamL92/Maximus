@@ -33,8 +33,8 @@ export class FakeSearchView implements SearchView {
     this.count = text;
   }
 
-  clearCountTitle(): void {
-    this.title = "";
+  setCountTitle(title: string): void {
+    this.title = title;
   }
 
   showProgress(percent: number, label: string): void {

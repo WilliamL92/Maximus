@@ -47,7 +47,10 @@ export class Page {
     const viewport = this.viewport.element;
     viewport.addEventListener("scroll", () => editor.scroll.onScroll());
     viewport.addEventListener("wheel", () => editor.scroll.onWheel(), { passive: true });
-    window.addEventListener("resize", () => editor.scroll.onResize());
+    window.addEventListener("resize", () => {
+      this.grid.forgetLayout();
+      editor.scroll.onResize();
+    });
     const locator = new PointerLocator(viewport, this.rendered, this.state, this.grid);
     bindPointer(editor.drag, viewport, this.rendered, locator);
     bindKeys(editor.keyboard);

@@ -5,5 +5,6 @@
   "config.bufferLines": "Lines pre-loaded off-screen (top/bottom).",
   "config.autoOpenThresholdMB": "File size threshold (MB) above which Maximus is suggested.",
   "config.maxHitsInWebview": "Maximum number of search results sent to the webview for navigation/highlighting. Beyond this, the total count remains accurate but only the first hits are navigable (avoids webview memory saturation on multi-GB files).",
-  "config.searchWorkers": "Number of worker threads for search/replace. 0 = auto (uses os.availableParallelism()). 1 = single-threaded. Capped at the number of available cores."
+  "config.searchWorkers": "Number of worker threads for search/replace. 0 = auto (uses os.availableParallelism()). 1 = single-threaded. Capped at the number of available cores.",
+  "config.durableSave": "Wait until a rewritten file is physically on disk before it replaces the original (Save, Save As, Replace All). A power cut right after a save can then never leave a damaged file, but saves take the time needed to physically write the whole file."
 }

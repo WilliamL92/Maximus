@@ -7,16 +7,23 @@ export class InvalidRegexError extends Error {
   }
 }
 
-/** The global regular expression Replace All rewrites lines with, or null
- *  when there is nothing to match. A literal query is escaped first. */
-export function buildMatcher(query: SearchQuery): RegExp | null {
+/** The regular expression Replace All rewrites lines with; null when there
+ *  is nothing to match. Compiled here only to be checked, never run: user
+ *  patterns run in workers. */
+export function replaceMatcher(query: SearchQuery): { source: string; flags: string } | null {
   if (!query.query) return null;
   let source = query.isRegex ? query.query : query.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (query.wholeWord) source = `\\b(?:${source})\\b`;
+  const flags = query.caseSensitive ? "g" : "gi";
+  compiles(source, flags);
+  return { source, flags };
+}
+
+function compiles(source: string, flags: string): void {
   try {
-    return new RegExp(source, query.caseSensitive ? "g" : "gi");
-  } catch {
-    return null;
+    new RegExp(source, flags);
+  } catch (error) {
+    throw new InvalidRegexError(error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -25,10 +32,6 @@ export function buildMatcher(query: SearchQuery): RegExp | null {
 export function workerRegex(query: SearchQuery): { source: string; flags: string } {
   const source = query.wholeWord ? `\\b(?:${query.query})\\b` : query.query;
   const flags = query.caseSensitive ? "g" : "gi";
-  try {
-    new RegExp(source, flags);
-  } catch (error) {
-    throw new InvalidRegexError(error instanceof Error ? error.message : String(error));
-  }
+  compiles(source, flags);
   return { source, flags };
 }

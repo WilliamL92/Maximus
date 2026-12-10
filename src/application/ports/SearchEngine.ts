@@ -1,3 +1,4 @@
+import { AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { HitStore } from "../../domain/search/HitStore";
 import { SearchQuery } from "../../protocol/WebviewRequest";
@@ -7,15 +8,12 @@ export interface SearchListener {
   onProgress(bytesRead: number, totalBytes: number): void;
 }
 
-/** Raised by the caller to stop a search; the engine stops its workers. */
-export interface AbortFlag {
-  aborted: boolean;
-}
-
+/** A search stopped through its AbortFlag rejects with an AbortError; one
+ *  that reached the hit limit resolves with a store marked truncated. */
 export interface SearchEngine {
   search(
     file: { path: string; index: SparseLineIndex },
-    query: SearchQuery & { workers: number },
+    query: SearchQuery & { workers: number; maxHits?: number },
     listener: SearchListener,
     abort: AbortFlag,
   ): Promise<HitStore>;

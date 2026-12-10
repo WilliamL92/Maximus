@@ -16,7 +16,11 @@ export class VsCodeHost implements HostPort {
     this.api.postMessage(request);
   }
 
+  /** Anything without a type is no message of the host's. */
   listen(receive: (event: HostEvent) => void): void {
-    window.addEventListener("message", (message: MessageEvent<HostEvent>) => receive(message.data));
+    window.addEventListener("message", (message: MessageEvent<unknown>) => {
+      const data = message.data;
+      if (typeof data === "object" && data !== null && typeof (data as { type?: unknown }).type === "string") receive(data as HostEvent);
+    });
   }
 }
