@@ -28,6 +28,7 @@ Maximus never replaces your default editor. It's always available via "Open With
 ## Selecting and editing
 
 - **Select with the mouse.** Click to place the cursor, drag or `Shift+Click` to select, double-click to select a word. `Ctrl+A` selects the whole file.
+- **Select whole lines** with `Ctrl+L`, as in VS Code. It selects the cursor's line with its line break, and each press adds the next line. With several cursors, each one selects its own lines.
 - **Edit as in any editor.** Type, `Backspace`, `Delete`, `Enter` and `Tab` work as usual. Changes stay in memory until you save with `Ctrl+S`, and VS Code's undo and redo take them back.
 - **Copy, cut and paste** with `Ctrl+C`, `Ctrl+X` and `Ctrl+V`, or VS Code's Edit menu, as in VS Code. With nothing selected, `Ctrl+C` copies the whole line and `Ctrl+X` cuts it; a line copied that way is pasted above the cursor's line. A selection reaching lines far off screen is copied too, up to 4 MB.
 - **Select the next occurrence** with `Ctrl+D`, as in VS Code. With nothing selected, the first press selects the word under the cursor. Each press then adds the next place where the selected text appears, even far away in the file, going on from the top after the end, until every occurrence is selected. A word that `Ctrl+D` picked itself only matches whole words with the same case; text you selected yourself follows the search bar's **Aa** (match case) and **⟦W⟧** (whole word) options.
@@ -44,6 +45,7 @@ Maximus never replaces your default editor. It's always available via "Open With
 | `Ctrl+S` | Save |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste; with nothing selected, copy or cut the whole line |
 | `Ctrl+A` | Select all |
+| `Ctrl+L` | Select the line; press again to add the next one |
 | `Double-click` | Select word |
 | `Ctrl+D` | Select the word, then add its next occurrence |
 | `Escape` | Close the open bar, or go back to a single cursor |

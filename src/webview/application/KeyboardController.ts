@@ -41,6 +41,8 @@ export class KeyboardController {
         return !inTextField && caret.selectAll();
       case "addNextMatch":
         return !inTextField && nextMatch.addNext();
+      case "selectLine":
+        return !inTextField && caret.selectLines();
       default:
         return this.onOtherKey(press, inTextField);
     }

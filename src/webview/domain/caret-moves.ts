@@ -1,5 +1,8 @@
 import { LineCache } from "./LineCache";
-import { TextPosition } from "./TextPosition";
+import { TextPosition, TextRange } from "./TextPosition";
+
+/** Past any line's end: clamping brings it back to the end of the line. */
+export const lineEnd = 1e9;
 
 /** Keeps a position in the file and, when its line is cached, in the line. */
 export function clampPosition(pos: TextPosition, lines: LineCache): TextPosition {
@@ -26,4 +29,13 @@ export function charTarget(pos: TextPosition, delta: number, lines: LineCache): 
   if (length === null || col <= length) return { line: pos.line, col };
   if (pos.line < lines.totalLines - 1) return { line: pos.line + 1, col: 0 };
   return { line: pos.line, col: length };
+}
+
+/** Ctrl+L, as in VS Code: from the start of the span's first line to the
+ *  start of the line after its last, line break included, or to the end
+ *  of the file. Lines selected so already take one line more. */
+export function expandLineSelection(span: TextRange, lines: LineCache): TextRange {
+  const last = lines.totalLines - 1;
+  if (span.toLine < last) return { fromLine: span.fromLine, fromCol: 0, toLine: span.toLine + 1, toCol: 0 };
+  return { fromLine: span.fromLine, fromCol: 0, toLine: last, toCol: lines.lengthOf(last) ?? lineEnd };
 }

@@ -79,6 +79,19 @@ export class ScrollController {
     this.endProgrammaticScroll();
   }
 
+  /** Scrolls the least that shows `line`, as when a key moves the caret. */
+  revealLine(line: number): void {
+    const { state, viewport } = this.context;
+    const { geometry, firstVisible } = state;
+    const visibleCount = Math.max(1, Math.floor(viewport.clientHeight() / geometry.lineHeight));
+    let target: number | null = null;
+    if (line < firstVisible) target = line * geometry.lineHeight;
+    else if (line > firstVisible + visibleCount - 1) target = (line - visibleCount + 1) * geometry.lineHeight;
+    if (target === null) return;
+    state.anchors.anchorLine = -1;
+    this.scrollProgrammatically(Math.max(0, geometry.realTop(target, viewport.clientHeight())));
+  }
+
   /** Writes scrollTop for the program: the scroll event it fires keeps the anchors. */
   scrollProgrammatically(px: number): void {
     this.context.state.anchors.programmaticScroll = true;

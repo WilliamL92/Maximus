@@ -8,7 +8,7 @@ import { byId, within } from "../dom";
 // clipboard events reach the editor though nothing is selected natively,
 // and what a copy writes comes back with the next paste. VS Code's own
 // paste command (execCommand) cannot run in this browser: it allows it only
-// in its window.
+// in its window. Ctrl+L selects whole lines, to copy or cut them.
 
 const text = Array.from({ length: 40 }, (_, line) => `line ${line}`);
 const ready: HostEvent = { type: "ready", totalLines: text.length, totalBytes: 400, fileName: "f.txt", language: "plaintext", rev: 0, seen: 0 };
@@ -34,6 +34,13 @@ async function openFile(): Promise<Scene> {
 
 const row = (line: number) => within(document, `.row[data-line="${line}"]`, HTMLElement);
 const lineText = (line: number) => within(row(line), ".content", HTMLElement).textContent;
+
+/** Where the browser drew the text of `line`. */
+function textBox(line: number): DOMRect {
+  const range = document.createRange();
+  range.selectNodeContents(within(row(line), ".content", HTMLElement));
+  return range.getBoundingClientRect();
+}
 
 /** A real click on the middle of `line`'s row, at its first character. */
 async function clickLine(line: number): Promise<void> {
@@ -78,6 +85,24 @@ describe("the clipboard", () => {
     await keys("{Control>}v{/Control}");
     expect(byId("searchInput", HTMLInputElement).value).toBe("line 3");
     expect(scene.posted("editRange")).toBe(cut);
+  });
+
+  it("selects the caret's line with Ctrl+L, line break included, one line more at each press", async () => {
+    const scene = await openFile();
+    await clickLine(4);
+    await keys("{Control>}l{/Control}");
+    const top = row(4).getBoundingClientRect().top;
+    const drawn = [...document.querySelectorAll(".sel-line")].map((element) => element.getBoundingClientRect());
+    const selected = drawn.find((box) => box.top === top);
+    expect(selected && Math.abs(selected.left - textBox(4).left)).toBeLessThan(1);
+    expect(selected?.right).toBeGreaterThan(textBox(4).right);
+    await keys("{Control>}c{/Control}");
+    expect([copied.text, JSON.parse(copied.meta).isFromEmptySelection]).toEqual(["line 4\n", false]);
+    await keys("{Control>}l{/Control}");
+    await keys("{Control>}x{/Control}");
+    expect(copied.text).toBe("line 4\nline 5\n");
+    expect(scene.posted("editRange")).toMatchObject({ fromLine: 4, fromCol: 0, toLine: 6, toCol: 0, replacement: "" });
+    expect([lineText(4), lineText(5)]).toEqual(["line 6", "line 7"]);
   });
 
   it("answers the copy VS Code asks for through execCommand", async () => {

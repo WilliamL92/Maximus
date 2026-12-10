@@ -41,6 +41,8 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   from the first line not cached; an answer counts only while the carets,
   `rev` and `editsSent` are unchanged. Keys type at every caret, bottom up
   (`MultiCaretEdit`).
+- **Ctrl+L** (`expandLineSelection`): every caret takes its lines whole,
+  line break included, as VS Code's Expand Line Selection.
 - **Clipboard** (`ClipboardController`): `copy`, `cut` and `paste` events on
   `document` (VS Code's commands arrive as `execCommand`, aimed at `body`);
   fields keep the browser's own. VS Code's rules and `vscode-editor-data`;

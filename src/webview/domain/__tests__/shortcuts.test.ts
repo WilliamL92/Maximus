@@ -12,11 +12,15 @@ describe("shortcutOf", () => {
     expect(shortcutOf("A", true, false)).toBe("selectAll");
     expect(shortcutOf("d", true, false)).toBe("addNextMatch");
     expect(shortcutOf("D", true, false)).toBe("addNextMatch");
+    expect(shortcutOf("l", true, false)).toBe("selectLine");
+    expect(shortcutOf("L", true, false)).toBe("selectLine");
   });
 
-  it("leaves Ctrl+Shift+D to VS Code, whatever the letter's case", () => {
+  it("leaves Ctrl+Shift+D and Ctrl+Shift+L to VS Code, whatever the letter's case", () => {
     expect(shortcutOf("D", true, true)).toBeNull();
     expect(shortcutOf("d", true, true)).toBeNull();
+    expect(shortcutOf("L", true, true)).toBeNull();
+    expect(shortcutOf("l", true, true)).toBeNull();
   });
 
   it("ignores keys without Ctrl and others", () => {

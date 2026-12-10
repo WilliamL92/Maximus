@@ -18,6 +18,12 @@ export class Caret {
     if (!keepPreferCol) this.preferCol = pos.col;
   }
 
+  /** Selects `range`: the anchor at its start, the head at its end. */
+  select(range: TextRange): void {
+    this.anchor = { line: range.fromLine, col: range.fromCol };
+    this.moveHead({ line: range.toLine, col: range.toCol }, true, false);
+  }
+
   /** The selection, start first; null when nothing is selected. */
   range(): TextRange | null {
     const { anchor, head } = this;

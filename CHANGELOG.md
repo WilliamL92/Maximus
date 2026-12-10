@@ -30,6 +30,9 @@ each GitHub Release carries the section of its version.
   selects the word under the cursor, each press after it adds the next
   place where it appears, even far away in a huge file. What you type then
   goes to every selection at once, and Escape goes back to a single cursor.
+- **Ctrl+L selects the whole line, as in VS Code.** Each press adds the
+  next line, line break included, ready to copy, cut or delete. With
+  several cursors, each one selects its own lines.
 - **Maximus speaks your language.** The editor, its messages and its
   settings follow the display language of VS Code: English, French, German,
   Spanish, Japanese or Simplified Chinese. A few status messages now read

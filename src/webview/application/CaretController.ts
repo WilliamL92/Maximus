@@ -1,5 +1,5 @@
 import { Caret } from "../domain/Caret";
-import { charTarget, clampPosition, lineTarget } from "../domain/caret-moves";
+import { charTarget, clampPosition, expandLineSelection, lineEnd, lineTarget } from "../domain/caret-moves";
 import { TextPosition } from "../domain/TextPosition";
 import { wordAround } from "../domain/word-bounds";
 import { EditorContext } from "./EditorContext";
@@ -7,8 +7,6 @@ import { Renderer } from "./Renderer";
 import { ScrollController } from "./ScrollController";
 
 const origin: TextPosition = { line: 0, col: 0 };
-/** Past any line's end: clamping brings it back to the end of the line. */
-const lineEnd = 1e9;
 
 const headOf = (caret: Caret): TextPosition => caret.head ?? origin;
 
@@ -37,7 +35,7 @@ export class CaretController {
   /** Back to the primary caret alone, in view; false when it already was. */
   collapse(): boolean {
     if (!this.context.state.carets.collapse()) return false;
-    this.reveal();
+    this.scroll.revealLine(headOf(this.context.state.caret).line);
     this.renderer.schedule();
     return true;
   }
@@ -96,6 +94,18 @@ export class CaretController {
     return true;
   }
 
+  /** Ctrl+L, as in VS Code: each caret selects its lines whole, line break
+   *  included, and one line more at each press. */
+  selectLines(): boolean {
+    const { state } = this.context;
+    if (!state.indexReady || state.lines.totalLines === 0) return false;
+    for (const caret of state.carets.all()) caret.select(expandLineSelection(caret.span(), state.lines));
+    state.carets.merge();
+    this.scroll.noteKeyScroll();
+    this.set(headOf(state.caret), true, false, true);
+    return true;
+  }
+
   /** Selects the word under `pos`, alone; false when it touches none. */
   selectWord(pos: TextPosition): boolean {
     const { caret, lines } = this.context.state;
@@ -124,20 +134,7 @@ export class CaretController {
     carets.wordSearch = false;
     caret.moveHead(clampPosition(pos, lines), extend, keepPreferCol);
     // A click lands on screen already: only keyboard moves scroll to the caret.
-    if (reveal) this.reveal();
+    if (reveal) this.scroll.revealLine(headOf(caret).line);
     this.renderer.schedule();
-  }
-
-  private reveal(): void {
-    const { state, viewport } = this.context;
-    const { geometry, firstVisible } = state;
-    const line = headOf(state.caret).line;
-    const visibleCount = Math.max(1, Math.floor(viewport.clientHeight() / geometry.lineHeight));
-    let target: number | null = null;
-    if (line < firstVisible) target = line * geometry.lineHeight;
-    else if (line > firstVisible + visibleCount - 1) target = (line - visibleCount + 1) * geometry.lineHeight;
-    if (target === null) return;
-    state.anchors.anchorLine = -1;
-    this.scroll.scrollProgrammatically(Math.max(0, geometry.realTop(target, viewport.clientHeight())));
   }
 }

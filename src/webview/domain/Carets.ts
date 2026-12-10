@@ -47,8 +47,7 @@ export class Carets {
 
   add(range: TextRange): void {
     const caret = new Caret();
-    caret.anchor = { line: range.fromLine, col: range.fromCol };
-    caret.moveHead({ line: range.toLine, col: range.toCol }, true, false);
+    caret.select(range);
     this.others.push(caret);
   }
 

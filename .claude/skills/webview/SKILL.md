@@ -107,6 +107,11 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   `editsSent` are unchanged. Keys then type at every caret
   (`MultiCaretEdit`), sent from the bottom up, one line edit per one line
   change; a missing line drops the key and loads it.
+- **Ctrl+L** (`CaretController.selectLines`, `expandLineSelection`): VS
+  Code's Expand Line Selection. Each caret selects from the start of its
+  first line to the start of the line after its last, or to the end of the
+  file, so each press adds a line. Selections that only touch stay apart,
+  as in VS Code (`Carets.merge`).
 - **Clipboard** (`ClipboardController`, `bind-clipboard.ts`): the page's
   `copy`, `cut` and `paste` events on `document`. VS Code turns Ctrl+C/X/V
   and its Edit menu into `execCommand` in the webview, whose events target

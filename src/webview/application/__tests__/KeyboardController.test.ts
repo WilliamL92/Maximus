@@ -37,6 +37,14 @@ describe("KeyboardController", () => {
     expect(press(editorHarness(), "a", { ctrlKey: true })).toBe(false);
   });
 
+  it("selects the caret's line on Ctrl+L, unless an input has the focus", () => {
+    const h = readyHarness(3, ["a", "b", "c"]);
+    expect(press(h, "l", { ctrlKey: true }, true)).toBe(false);
+    expect(h.state.caret.range()).toBeNull();
+    expect(press(h, "l", { metaKey: true })).toBe(true);
+    expect(h.state.caret.range()).toEqual({ fromLine: 0, fromCol: 0, toLine: 1, toCol: 0 });
+  });
+
   it("closes the open bar on Escape, search first", () => {
     const h = readyHarness(10);
     h.editor.search.open(false);

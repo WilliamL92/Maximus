@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charTarget, clampPosition, lineTarget } from "../caret-moves";
+import { charTarget, clampPosition, expandLineSelection, lineEnd, lineTarget } from "../caret-moves";
 import { LineCache } from "../LineCache";
 import { fill } from "./cache-fixture";
 
@@ -35,5 +35,21 @@ describe("caret moves", () => {
     expect(charTarget({ line: 0, col: 1 }, 1, lines)).toEqual({ line: 0, col: 2 });
     expect(charTarget({ line: 2, col: 7 }, 1, lines)).toEqual({ line: 2, col: 8 });
     expect(charTarget({ line: 3, col: 4 }, 1, lines)).toEqual({ line: 3, col: 4 });
+  });
+
+  it("takes whole lines as VS Code's Ctrl+L does, line break included, one line more each time", () => {
+    const caret = { fromLine: 1, fromCol: 1, toLine: 1, toCol: 1 };
+    expect(expandLineSelection(caret, lines)).toEqual({ fromLine: 1, fromCol: 0, toLine: 2, toCol: 0 });
+    expect(expandLineSelection({ fromLine: 1, fromCol: 0, toLine: 2, toCol: 0 }, lines)).toEqual({ fromLine: 1, fromCol: 0, toLine: 3, toCol: 0 });
+    expect(expandLineSelection({ fromLine: 0, fromCol: 3, toLine: 1, toCol: 1 }, lines)).toEqual({ fromLine: 0, fromCol: 0, toLine: 2, toCol: 0 });
+  });
+
+  it("ends a selection of whole lines at the end of the file", () => {
+    const toEnd = { fromLine: 1, fromCol: 0, toLine: 3, toCol: 4 };
+    expect(expandLineSelection({ fromLine: 1, fromCol: 0, toLine: 3, toCol: 0 }, lines)).toEqual(toEnd);
+    expect(expandLineSelection(toEnd, lines)).toEqual(toEnd);
+    const unknown = new LineCache();
+    unknown.totalLines = 2;
+    expect(expandLineSelection({ fromLine: 1, fromCol: 0, toLine: 1, toCol: 0 }, unknown)).toEqual({ fromLine: 1, fromCol: 0, toLine: 1, toCol: lineEnd });
   });
 });

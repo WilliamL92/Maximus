@@ -80,6 +80,41 @@ describe("CaretController", () => {
     expect(ready.viewport.selectionsCleared).toBe(1);
   });
 
+  it("selects the caret's line and its line break, one line more at each press, up to the file's end", () => {
+    expect(editorHarness().editor.caret.selectLines()).toBe(false);
+    const h = readyHarness(3, ["a", "bc", "last"]);
+    h.editor.caret.place({ line: 1, col: 1 }, false);
+    expect(h.editor.caret.selectLines()).toBe(true);
+    expect(h.state.caret.range()).toEqual({ fromLine: 1, fromCol: 0, toLine: 2, toCol: 0 });
+    h.editor.caret.selectLines();
+    expect(h.state.caret.range()).toEqual({ fromLine: 1, fromCol: 0, toLine: 2, toCol: 4 });
+    h.editor.caret.selectLines();
+    expect(h.state.caret.range()).toEqual({ fromLine: 1, fromCol: 0, toLine: 2, toCol: 4 });
+  });
+
+  it("selects the lines of every caret: selections that touch stay apart, those that overlap merge", () => {
+    const h = readyHarness(100, numberedLines(12));
+    h.editor.caret.place({ line: 2, col: 3 }, false);
+    h.state.carets.add({ fromLine: 3, fromCol: 1, toLine: 3, toCol: 1 });
+    h.editor.caret.selectLines();
+    expect(h.state.carets.all().map((caret) => caret.range())).toEqual([
+      { fromLine: 2, fromCol: 0, toLine: 3, toCol: 0 },
+      { fromLine: 3, fromCol: 0, toLine: 4, toCol: 0 },
+    ]);
+    h.editor.caret.selectLines();
+    expect(h.state.carets.all().map((caret) => caret.range())).toEqual([{ fromLine: 2, fromCol: 0, toLine: 5, toCol: 0 }]);
+  });
+
+  it("brings the line after the selection into view, as a key does, freeing a line an arrow pinned", () => {
+    const h = readyHarness(100, numberedLines(12));
+    h.editor.caret.place({ line: 9, col: 2 }, false);
+    h.state.anchors.topAnchorLine = 0;
+    h.editor.caret.selectLines();
+    expect(h.state.caret.head).toEqual({ line: 10, col: 0 });
+    expect(h.viewport.top).toBe(18);
+    expect(h.state.anchors.topAnchorLine).toBe(-1);
+  });
+
   it("selects the word under a position", () => {
     const h = readyHarness(100, ["foo bar_2 + baz"]);
     expect(h.editor.caret.selectWord({ line: 0, col: 6 })).toBe(true);
