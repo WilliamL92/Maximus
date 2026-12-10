@@ -63,3 +63,6 @@ each GitHub Release carries the section of its version.
 - **Closing a file lets go of it.** A file closed right after a Replace All,
   or while it was still opening, could stay in use in the background: on
   Windows, saving it again could then fail with a permission error.
+- **A click puts the cursor where you click.** Once the text was scrolled
+  sideways, the cursor landed a few characters to the left of the click, and
+  a drag or a double click selected the wrong text.

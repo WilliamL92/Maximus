@@ -33,7 +33,8 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   contenteditable, no per-character state.
 - **Geometry**: character width from an inline-block probe outside the flex
   row, measured once (`TextGrid`); `PointerLocator` reads the row's
-  `data-line` under the pointer, never `y / lineHeight`.
+  `data-line` under the pointer, never `y / lineHeight`, and counts columns
+  from the left edge of `#rendered`, which scrolls sideways with the text.
 - Drag selection scrolls one line every 50 ms outside the viewport; a small
   user scroll (under 60 px, no recent wheel or key) moves one virtual line.
 - Every request that expects an answer carries an id from `RequestIds`; a

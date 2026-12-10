@@ -84,7 +84,9 @@ language:
   (indexing, open file, modified, saving, reindexing, saved, errors) and
   `search.layout.test.ts` (search, count, hit position, no results, replace
   row, confirmation, lock banner, replace progress, go to line and its
-  hints).
+  hints). `pointer.layout.test.ts` uses the same Chromium for the pointer: a
+  click puts the caret on the character under it, the view scrolled
+  sideways or not.
 
 A new bar, banner or state with its own text needs its case. Fix the CSS
 (wrap, stack), not the detector; shorten a translation only when no layout

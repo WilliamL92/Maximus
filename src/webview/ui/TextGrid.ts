@@ -24,7 +24,7 @@ export class TextGrid {
     return lineHeight;
   }
 
-  /** The x of column 0 from the viewport's left edge. */
+  /** The x of column 0 from the rows' left edge. */
   contentLeft(): number {
     if (this.left < 0) {
       const css = getComputedStyle(document.documentElement);

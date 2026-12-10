@@ -84,6 +84,8 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   probe outside the flex row, the line height on a probe row (`TextGrid`).
   `PointerLocator` reads the row under the pointer (`elementFromPoint`,
   `data-line`), never `y / lineHeight`, which drifts over thousands of lines.
+  It counts columns from the left edge of `#rendered`, never the viewport's:
+  the rows and the caret scroll sideways with the text.
 - **Drag selection** scrolls exactly one line every 50 ms once the pointer
   leaves the viewport.
 - **Replace All lock**: editing is refused and the banner shown from the

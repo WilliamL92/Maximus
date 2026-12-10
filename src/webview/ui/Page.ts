@@ -51,7 +51,7 @@ export class Page {
       this.grid.forgetLayout();
       editor.scroll.onResize();
     });
-    const locator = new PointerLocator(viewport, this.rendered, this.state, this.grid);
+    const locator = new PointerLocator(this.rendered, this.state, this.grid);
     bindPointer(editor.drag, viewport, this.rendered, locator);
     bindKeys(editor.keyboard);
     this.status.saveButton.addEventListener("click", () => editor.save.request());

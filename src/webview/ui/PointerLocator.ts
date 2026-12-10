@@ -9,10 +9,10 @@ export interface PointerPoint {
 
 /** Maps a pointer to a text position. The line comes from the drawn row
  *  under it, its data-line, not from `y / lineHeight`, which drifts over
- *  thousands of lines; the column from the measured character width. */
+ *  thousands of lines; the column from the measured character width, counted
+ *  from the rows' left edge, which moves when the view scrolls sideways. */
 export class PointerLocator {
   constructor(
-    private readonly viewport: HTMLElement,
     private readonly rendered: HTMLElement,
     private readonly state: EditorState,
     private readonly grid: TextGrid,
@@ -23,8 +23,6 @@ export class PointerLocator {
   position(point: PointerPoint): TextPosition | null {
     const { lines, geometry } = this.state;
     if (!lines.totalLines || !geometry.lineHeight) return null;
-    const left = this.grid.contentLeft();
-    const viewportLeft = this.viewport.getBoundingClientRect().left;
     const rect = this.rendered.getBoundingClientRect();
     let line = this.rowLineAt(point.clientY, rect);
     if (line < 0) {
@@ -33,7 +31,7 @@ export class PointerLocator {
       line = beyond;
     }
     line = Math.max(0, Math.min(lines.totalLines - 1, line));
-    const col = Math.max(0, Math.round((point.clientX - viewportLeft - left) / this.grid.charWidth));
+    const col = Math.max(0, Math.round((point.clientX - rect.left - this.grid.contentLeft()) / this.grid.charWidth));
     const length = lines.lengthOf(line);
     return { line, col: length === null ? col : Math.min(col, length) };
   }
