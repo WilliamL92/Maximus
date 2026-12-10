@@ -13,9 +13,11 @@ Decision record: `docs/adr/0011-push-to-ship-releases.md`.
 
 1. **`quality`** (reusable `quality.yml`): `npm run check`, a test package,
    `npm audit --audit-level=high`, gitleaks. Nothing ships on a red gate.
-2. **`version`**: reads `package.json`; when `v<version>` is already
-   released, bumps the patch (`npm version --no-git-tag-version`, which keeps
-   `package-lock.json` in step). Promotes `CHANGELOG.md` `[Unreleased]` into
+2. **`version`**: reads `package.json` and stops unless the version is plain
+   numbers (`x.y.z`: it ends up in tags, file names and commands); when
+   `v<version>` is already released, bumps the patch (`npm version
+   --no-git-tag-version`, which keeps `package-lock.json` in step). Values
+   reach a script through the environment, never pasted into its text. Promotes `CHANGELOG.md` `[Unreleased]` into
    `## [<version>] - <date>` (`tools/promote-changelog.mjs`), commits both
    back to `master` as `chore: release <version> [skip ci]`, and gathers
    every changelog section since the previous release

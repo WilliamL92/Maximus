@@ -56,12 +56,19 @@ jobs:
         run: |
           set -euo pipefail
           VER=$(node -p "require('./package.json').version")
+          # The version ends up in tags, file names and commands: plain
+          # numbers only.
+          if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unexpected version in package.json: $VER" >&2
+            exit 1
+          fi
           PREV=$(gh release list --limit 200 --json tagName -q '.[].tagName' \
             | grep -E '^v[0-9]' | sed 's/^v//' | sort -V | tail -n1 || true)
           echo "Previous release: ${PREV:-<none>}"
           if gh release view "v$VER" >/dev/null 2>&1; then
             OLD=$VER
-            VER=$(node -e "const v='$OLD'.split('.').map(Number);v[2]++;console.log(v.join('.'))")
+            # Through the environment, never pasted into the script text.
+            VER=$(OLD="$OLD" node -e "const v=process.env.OLD.split('.').map(Number);v[2]++;console.log(v.join('.'))")
             npm version "$VER" --no-git-tag-version
             echo "v$OLD already released: bumped to $VER"
           else
