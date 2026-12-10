@@ -61,6 +61,7 @@ export class FakeLinesView implements LinesView {
   lineHeight = 18;
   readonly draws: Array<[number, number]> = [];
   offset = Number.NaN;
+  rangeEnd = Number.NaN;
   cleared = 0;
   carets = 0;
   gutterFor = -1;
@@ -86,8 +87,9 @@ export class FakeLinesView implements LinesView {
     this.draws.push([start, end]);
   }
 
-  place(offsetY: number): void {
+  place(offsetY: number, rangeEnd: number): void {
     this.offset = offsetY;
+    this.rangeEnd = rangeEnd;
   }
 
   drawCaret(): void {

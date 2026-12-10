@@ -67,3 +67,8 @@ each GitHub Release carries the section of its version.
   sideways, the cursor landed a few characters to the left of the click, and
   a drag or a double click selected the wrong text. Pressing the horizontal
   scroll bar no longer moves the cursor to the bottom line.
+- **The scroll bar of a very large file follows the mouse to the end.**
+  Dragged, it no longer jumps back and forth while the lines load, its
+  bottom shows the last line of the file, and the text follows it again
+  when you drag it back up. Text scrolled sideways no longer slides back to
+  the left edge while you scroll down.

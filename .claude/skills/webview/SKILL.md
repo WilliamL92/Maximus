@@ -47,16 +47,22 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   `Scheduler` (`nextFrame`); never DOM work in a synchronous loop.
 - **Virtual scroll**: only `Frame`'s window, the visible lines plus
   `maximus.bufferLines` above and below, is in the DOM (`RowsView.draw`).
+  The rows keep the widest width drawn (a line still loading draws as "…")
+  and are cut at the end of the scroll range (`ScrollGeometry.spacerPx`):
+  the scrollbars never change length under a dragged thumb.
 - **Compressed scrollbar**: past 30 million pixels the spacer is compressed
   and one pixel of scrollTop spans several lines. Every scrollTop ↔ virtual
   conversion goes through `ScrollGeometry.virtualTop` and `realTop`; the
   bottom is detected with `endSnapPx()`, never a constant.
 - **Anchors** (`ViewAnchors`): `anchorLine` centers a line (a jump, a hit),
-  `topAnchorLine` pins the first line (a scrollbar arrow step); a frame takes
-  its first line from them, not from scrollTop. `programmaticScroll` tells
-  our own scroll (keeps the anchor) from the user's (releases it).
+  `topAnchorLine` pins the first line (a scrollbar arrow step, until the
+  next free scroll); a frame takes its first line from them, not from
+  scrollTop. `programmaticScroll` tells our own scroll (keeps the anchor)
+  from the user's (releases it).
 - **Scrollbar arrow step**: a small user scroll (under 60 px, no wheel or key
-  within 80 ms) moves exactly one virtual line through `realTop`.
+  within 80 ms) moves exactly one virtual line through `realTop`, except at
+  the top or the bottom of the range, where the first or the last line
+  shows.
 - **Line cache** (`LineCache`): a window of about 2000 lines, pruned at each
   render, the caret's line kept so an edit never waits for its text.
 - **Hits**: the webview never holds them all. `HitLoader` asks

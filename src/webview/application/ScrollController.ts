@@ -18,7 +18,10 @@ export class ScrollController {
 
   /** A small scroll that no wheel or key caused is a click on a scrollbar
    *  arrow: it moves one virtual line, where ~40 raw pixels would move
-   *  hundreds in a compressed scrollbar. */
+   *  hundreds in a compressed scrollbar. At the top or the bottom the first
+   *  or the last line shows instead: a dragged thumb reaches them a few
+   *  pixels after its last move. Any other scroll frees the line an arrow
+   *  pinned, or the view would stay on it under a dragged thumb. */
   onScroll(): void {
     const { viewport, scheduler, state } = this.context;
     const now = scheduler.now();
@@ -31,12 +34,13 @@ export class ScrollController {
     }
     const delta = viewport.scrollTop() - this.lastScrollTop;
     const userless = now - this.lastWheelAt > quietMs && now - this.lastKeyAt > quietMs;
-    if (delta !== 0 && Math.abs(delta) < arrowStepPx && userless) {
+    if (delta !== 0 && Math.abs(delta) < arrowStepPx && userless && !this.atAnEnd()) {
       this.stepOneLine(delta > 0 ? 1 : -1, now);
       return;
     }
     this.lastScrollTop = viewport.scrollTop();
     state.anchors.anchorLine = -1;
+    state.anchors.topAnchorLine = -1;
     this.renderer.render();
   }
 
@@ -88,6 +92,12 @@ export class ScrollController {
     this.context.scheduler.after(0, () => {
       anchors.programmaticScroll = false;
     });
+  }
+
+  private atAnEnd(): boolean {
+    const { viewport, state } = this.context;
+    const top = viewport.scrollTop();
+    return top <= 0 || top >= viewport.scrollHeight() - viewport.clientHeight() - state.geometry.endSnapPx();
   }
 
   private stepOneLine(direction: number, now: number): void {

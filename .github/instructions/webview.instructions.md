@@ -15,7 +15,9 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
 - **One render per frame**, through the `Scheduler`'s `nextFrame`. No DOM
   work in a synchronous loop.
 - **Virtual scroll**: only `Frame`'s window (visible lines plus
-  `bufferLines`) is in the DOM. Never every line of the file.
+  `bufferLines`) is in the DOM. Never every line of the file. The rows keep
+  the widest width drawn and stop at the end of the scroll range: the
+  scrollbars never change length under a dragged thumb.
 - **Hits**: never all of them. `HitLoader` asks `queryHitsRange` for the
   drawn lines (60 ms debounce); navigation is `queryHitNav`
   (`next`, `prev`, `first`, `last`, `index`).
@@ -36,7 +38,8 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   `data-line` under the pointer, never `y / lineHeight`, and counts columns
   from the left edge of `#rendered`, which scrolls sideways with the text.
 - Drag selection scrolls one line every 50 ms outside the viewport; a small
-  user scroll (under 60 px, no recent wheel or key) moves one virtual line.
+  user scroll (under 60 px, no recent wheel or key) moves one virtual line,
+  except at either end of the range.
 - Every request that expects an answer carries an id from `RequestIds`; a
   late answer is dropped.
 - Every visible word comes from `context.text` (translated by the host) and

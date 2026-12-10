@@ -17,6 +17,11 @@ export class ScrollGeometry {
     return this.spacerHeight;
   }
 
+  /** Where the scroll range ends: no drawn row may reach past it. */
+  get spacerPx(): number {
+    return this.spacerHeight;
+  }
+
   /** How near the real bottom counts as the bottom: one virtual line, so a
    *  fast compressed scroll that stops a few pixels short still ends there. */
   endSnapPx(): number {

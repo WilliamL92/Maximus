@@ -8,6 +8,8 @@ export interface LinesView {
   forgetDrawn(): void;
   clear(): void;
   draw(start: number, end: number): void;
-  place(offsetY: number): void;
+  /** Puts the drawn rows at `offsetY`, cut at `rangeEnd`: rows past the end
+   *  of the scroll range would lengthen it. */
+  place(offsetY: number, rangeEnd: number): void;
   drawCaret(start: number, end: number): void;
 }

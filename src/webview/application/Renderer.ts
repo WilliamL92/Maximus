@@ -45,7 +45,7 @@ export class Renderer {
     this.hitLoader.request(false);
     lines.forEachMissingRun(frame.start, frame.end, this.lineLoader.request);
     this.view.draw(frame.start, frame.end);
-    this.view.place(frame.offset(this.sample, anchors, lines.totalLines, this.readScrollTop));
+    this.view.place(frame.offset(this.sample, anchors, lines.totalLines, this.readScrollTop), state.geometry.spacerPx);
     this.view.drawCaret(frame.start, frame.end);
     lines.prune(frame.start, frame.end, caret.head ? caret.head.line : -1);
   }

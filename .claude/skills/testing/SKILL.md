@@ -87,6 +87,9 @@ scrollbars shown as in VS Code, once per language:
   hints). `pointer.layout.test.ts` uses the same Chromium for the pointer: a
   click puts the caret on the character under it, the view scrolled
   sideways or not, and a press on the horizontal scrollbar leaves it alone.
+  `scroll.layout.test.ts` scrolls a file of 200 million lines to its end
+  while its lines load: the view keeps its size, its scroll range and its
+  sideways position, and the last line ends at the bottom.
 
 A new bar, banner or state with its own text needs its case. Fix the CSS
 (wrap, stack), not the detector; shorten a translation only when no layout

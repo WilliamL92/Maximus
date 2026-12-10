@@ -27,4 +27,7 @@
      rows still span the viewport, so the I-beam shows past short lines. */
   min-width: 100%;
   will-change: transform;
+  /* Cut at the max-height RowsView sets, the end of the scroll range: rows
+     drawn past it would lengthen the range near the end of a huge file. */
+  overflow-y: clip;
 }

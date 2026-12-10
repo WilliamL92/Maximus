@@ -16,6 +16,8 @@ export class RowsView implements LinesView {
    *  not change. An entry serves only while its text still matches. */
   private readonly colored = new Map<number, { text: string; html: string }>();
   private coloredChars = 0;
+  /** The widest the rows have been, once wider than the view. */
+  private widest = 0;
 
   constructor(
     private readonly rendered: HTMLElement,
@@ -35,8 +37,9 @@ export class RowsView implements LinesView {
   }
 
   forgetDrawn(): void {
-    this.colored.clear();
-    this.coloredChars = 0;
+    this.forgetColors();
+    this.widest = 0;
+    this.rendered.style.minWidth = "";
   }
 
   clear(): void {
@@ -47,11 +50,13 @@ export class RowsView implements LinesView {
     const fragment = document.createDocumentFragment();
     for (let line = start; line < end; line++) fragment.appendChild(this.row(line));
     this.rendered.replaceChildren(fragment);
+    this.holdWidth();
     this.prune(start, end);
   }
 
-  place(offsetY: number): void {
+  place(offsetY: number, rangeEnd: number): void {
     this.rendered.style.transform = `translateY(${offsetY}px)`;
+    this.rendered.style.maxHeight = `${Math.max(0, rangeEnd - offsetY)}px`;
   }
 
   drawCaret(start: number, end: number): void {
@@ -86,10 +91,26 @@ export class RowsView implements LinesView {
     const known = this.colored.get(line);
     if (known !== undefined && known.text === text) return known.html;
     const html = this.highlighter.toHtml(text);
-    if (this.coloredChars > cacheMaxChars) this.forgetDrawn();
+    if (this.coloredChars > cacheMaxChars) this.forgetColors();
     this.colored.set(line, { text, html });
     this.coloredChars += html.length;
     return html;
+  }
+
+  private forgetColors(): void {
+    this.colored.clear();
+    this.coloredChars = 0;
+  }
+
+  /** Lines still loading draw as "…": the rows would narrow, the bottom
+   *  scrollbar go and come back, and the right one change length under a
+   *  dragged thumb, which then jumps. They keep the widest width they had. */
+  private holdWidth(): void {
+    const width = this.rendered.getBoundingClientRect().width;
+    const view = this.rendered.parentElement?.clientWidth ?? 0;
+    if (width <= view || width <= this.widest) return;
+    this.widest = width;
+    this.rendered.style.minWidth = `max(100%, ${width}px)`;
   }
 
   /** Keeps the colored lines around the window only. */
