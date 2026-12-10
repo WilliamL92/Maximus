@@ -69,4 +69,12 @@ describe("DragController", () => {
     h.state.replaceLocked = true;
     expect(h.editor.drag.selectWord({ line: 0, col: 1 })).toBe(false);
   });
+
+  it("ends the drag the second press of a double-click began: moving on keeps the word", () => {
+    const h = readyHarness(100, ["alpha beta"]);
+    h.editor.drag.press({ line: 0, col: 7 }, false, 1);
+    expect(h.editor.drag.selectWord({ line: 0, col: 7 })).toBe(true);
+    expect(h.editor.drag.follows(1)).toBe(false);
+    expect(h.state.caret.range()).toEqual({ fromLine: 0, fromCol: 6, toLine: 0, toCol: 10 });
+  });
 });

@@ -11,8 +11,10 @@ const edgePx = 4;
  *  No setPointerCapture: in the VS Code webview the capture drops as the
  *  pointer crosses a sub-pixel boundary, freezing the selection on one
  *  line; listeners on window follow the pointer anywhere. */
-export function bindPointer(drag: DragController, viewport: HTMLElement, rendered: HTMLElement, locator: PointerLocator): void {
+export function bindPointer(drag: DragController, viewport: HTMLElement, locator: PointerLocator): void {
+  let caretPlaced = false;
   viewport.addEventListener("pointerdown", (event) => {
+    caretPlaced = false;
     if (!drag.accepts(event.button, event.buttons, event.pointerType)) return;
     if (onScrollbar(viewport, event)) return;
     const pos = locator.position(event);
@@ -20,7 +22,15 @@ export function bindPointer(drag: DragController, viewport: HTMLElement, rendere
     drag.press(pos, event.shiftKey, event.pointerId);
     viewport.focus();
     clearNativeSelection();
+    caretPlaced = true;
+  });
+  // The mousedown after it counts clicks at the system's speed: no dblclick
+  // comes once the row pressed is redrawn, as the caret the press placed does.
+  viewport.addEventListener("mousedown", (event) => {
+    if (!caretPlaced) return;
+    caretPlaced = false;
     event.preventDefault();
+    if (event.detail === 2 && drag.selectWord(locator.position(event))) clearNativeSelection();
   });
   window.addEventListener("pointermove", (event) => {
     if (!drag.follows(event.pointerId)) return;
@@ -36,11 +46,6 @@ export function bindPointer(drag: DragController, viewport: HTMLElement, rendere
   window.addEventListener("pointerup", (event) => release(event.pointerId));
   window.addEventListener("pointercancel", (event) => release(event.pointerId));
   window.addEventListener("blur", () => release(null));
-  rendered.addEventListener("dblclick", (event) => {
-    if (!drag.selectWord(locator.position(event))) return;
-    clearNativeSelection();
-    event.preventDefault();
-  });
 }
 
 /** Chromium hands a press on a scrollbar to the page as well. The bottom one,

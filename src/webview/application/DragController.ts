@@ -50,10 +50,13 @@ export class DragController {
     this.timer = this.context.scheduler.every(autoScrollMs, () => this.step());
   }
 
-  /** Double-click: selects the word under the pointer; false when none is. */
+  /** Double-click: selects the word under the pointer, and ends the drag its
+   *  second press began, so the pointer moving on keeps the word; false when
+   *  no word is there. */
   selectWord(pos: TextPosition | null): boolean {
-    if (this.context.state.replaceLocked || !pos) return false;
-    return this.caret.selectWord(pos);
+    if (this.context.state.replaceLocked || !pos || !this.caret.selectWord(pos)) return false;
+    this.release(null);
+    return true;
   }
 
   /** Ends the drag of `pointerId` (null: any); false when none was running. */

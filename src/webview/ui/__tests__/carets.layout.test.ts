@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { HostEvent } from "../../../protocol/HostEvent";
 import { atRest, showEditor } from "../../../test/layout/scene";
-import { within } from "../dom";
+import { byId, within } from "../dom";
 
 // Ctrl+D in a real Chromium: a double click selects a word, Ctrl+D adds
 // its next match, every caret and selection is drawn where its text is,
@@ -51,11 +52,11 @@ function lineText(line: number): string | null {
 describe("Ctrl+D", () => {
   it("adds the next match to a word picked by a double click, draws both, and types at both", async () => {
     await openFile();
-    // The "e" of "level" on the 3rd line.
+    // A real double click on the "e" of "level" on the 3rd line.
     const target = characterBox(2, 10);
-    const x = target.left + target.width / 2;
-    const y = target.top + target.height / 2;
-    document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent("dblclick", { clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const viewport = byId("viewport", HTMLElement);
+    const box = viewport.getBoundingClientRect();
+    await userEvent.dblClick(viewport, { position: { x: target.left + target.width / 2 - box.left, y: target.top + target.height / 2 - box.top }, delay: 60 });
     await atRest();
     press("d", { ctrlKey: true });
     await atRest();

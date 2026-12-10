@@ -52,7 +52,7 @@ export class Page {
       editor.scroll.onResize();
     });
     const locator = new PointerLocator(this.rendered, this.state, this.grid);
-    bindPointer(editor.drag, viewport, this.rendered, locator);
+    bindPointer(editor.drag, viewport, locator);
     bindKeys(editor.keyboard);
     this.status.saveButton.addEventListener("click", () => editor.save.request());
     this.search.bind(editor.search);

@@ -105,10 +105,15 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   change; a missing line drops the key and loads it.
 - **Geometry**: the character width is measured once with an inline-block
   probe outside the flex row, the line height on a probe row (`TextGrid`).
-  `PointerLocator` reads the row under the pointer (`elementFromPoint`,
-  `data-line`), never `y / lineHeight`, which drifts over thousands of lines.
-  It counts columns from the left edge of `#rendered`, never the viewport's:
-  the rows and the caret scroll sideways with the text.
+  `PointerLocator` reads the `data-line` of the drawn row under the pointer,
+  never `y / lineHeight`, which drifts over thousands of lines. It counts
+  columns from the left edge of `#rendered`, never the viewport's: the rows
+  and the caret scroll sideways with the text.
+- **Clicks are counted on `mousedown`** (`detail`, at the system's
+  double-click speed), never with `click` or `dblclick`: every frame
+  rebuilds the rows, and Chromium sends no click once the element pressed is
+  gone before the release. Layout tests press through `userEvent` with a
+  `delay`, as a hand does; a synthetic `dblclick` proves nothing.
 - **Drag selection** scrolls exactly one line every 50 ms once the pointer
   leaves the viewport.
 - **Replace All lock**: editing is refused and the banner shown from the

@@ -43,6 +43,10 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   row, measured once (`TextGrid`); `PointerLocator` reads the row's
   `data-line` under the pointer, never `y / lineHeight`, and counts columns
   from the left edge of `#rendered`, which scrolls sideways with the text.
+- Clicks are counted on `mousedown` (`detail`), never with `click` or
+  `dblclick`: the rows are rebuilt each frame, and Chromium sends no click
+  once the element pressed is gone. Layout tests double-click through
+  `userEvent` with a `delay`.
 - Drag selection scrolls one line every 50 ms outside the viewport; a small
   user scroll (under 60 px, no recent wheel or key) moves one virtual line,
   except at either end of the range.
