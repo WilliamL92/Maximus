@@ -49,8 +49,12 @@ certificate verification.
 
 ## Current deviations
 
+A package held here also gets an `ignore` in `.github/dependabot.yml`:
+otherwise Dependabot keeps opening the upgrade, and its pull request fails
+the gate.
+
 | Package | Held at | Why | Retry when |
 |---------|---------|-----|------------|
 | `@types/vscode` | `1.85.0`, the `engines.vscode` floor | `vsce` refuses a package whose `@types/vscode` is newer than `engines.vscode`; the extension supports VS Code 1.85 and later. Ignored by Dependabot. | `engines.vscode` is raised (a product decision: it drops older editors) |
-| `typescript` | 6.0.x (`~6.0.3`) | typescript-eslint 8.x supports `<6.1.0` | typescript-eslint supports the next TypeScript |
+| `typescript` | 6.0.x (`~6.0.3`) | typescript-eslint 8.x supports `<6.1.0`: with a newer typescript, `npm ci` fails (ERESOLVE). Ignored by Dependabot from 6.1.0 on. | typescript-eslint supports the next TypeScript: raise both in one commit and drop the ignore |
 | esbuild target | `node18` (host), `es2020` (webview) | VS Code 1.85 runs Node 18 and an Electron of the same age | `engines.vscode` is raised |

@@ -12,6 +12,10 @@ updates:
       # Follows engines.vscode, the oldest VS Code the extension supports:
       # vsce refuses a package whose @types/vscode is newer (dependencies skill).
       - dependency-name: "@types/vscode"
+      # typescript-eslint 8.x accepts typescript <6.1.0 only: with a newer
+      # one `npm ci` fails (ERESOLVE). Lift this once it does (dependencies skill).
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
 
   - package-ecosystem: github-actions
     directory: /
