@@ -23,6 +23,9 @@ each GitHub Release carries the section of its version.
 - **Speed up opening, searching and Replace All on very large files.**
   Searches that find few matches and regular expressions gain the most,
   up to twice as fast.
+- **Fix Ctrl+D stalling on very long lines.** Selecting the next
+  occurrence could take minutes when many occurrences sat on a line too
+  long to be shown, or on lines you had deleted.
 
 ## [0.1.5] - 2026-12-10
 

@@ -41,6 +41,8 @@ shared by every extension: blocking it freezes all of VS Code.
   32 KB, and strings that large pile up in every worker's heap (the host's
   peak rose by 190 MB on 12 workers). Decode 32 KB at a time
   (`line-pieces.ts`, `NeedleFinder`).
+- One worker round per hit to pass over: Ctrl+D leaves a deleted range or a
+  line too long to be shown in one step, whatever the hits in it.
 - Anchors as plain arrays handed to workers: they would be copied on the
   main thread for every search, O(anchors).
 

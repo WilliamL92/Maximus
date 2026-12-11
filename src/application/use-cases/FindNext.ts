@@ -22,6 +22,10 @@ interface Asked {
 
 type Span = { from: TextPoint; until: TextPoint | null };
 
+/** A hit is a match where the webview shows it, or the search resumes at a
+ *  point past it. */
+type Verdict = { match: FoundMatch } | { resume: TextPoint };
+
 const fileStart: TextPoint = { line: 0, col: 0 };
 
 function isBefore(a: TextPoint, b: TextPoint): boolean {
@@ -104,9 +108,9 @@ export class FindNext {
     for (let from = this.original(span.from); !abort.aborted; ) {
       const hit = await this.finder.findFirst(file, search, { from, until }, abort);
       if (!hit) return null;
-      const match = await this.check(hit, rule);
-      if (match) return match;
-      from = { line: hit.line, col: hit.col + 1 };
+      const verdict = await this.check(hit, rule);
+      if ("match" in verdict) return verdict.match;
+      from = verdict.resume;
     }
     return null;
   }
@@ -120,21 +124,24 @@ export class FindNext {
     return { line: position.origLine, col: position.insertOffset === -1 ? point.col : 0 };
   }
 
-  /** The hit where the webview shows it, or null when its line was deleted,
-   *  edited away from the match, or is too long to be shown whole. */
-  private async check(hit: FoundMatch, rule: LiteralRule): Promise<FoundMatch | null> {
+  /** The hit where the webview shows it. A line edited away from the match
+   *  may match further on; a deleted line, or one too long to be shown
+   *  whole, never does: the search resumes past it, and past the deleted
+   *  lines that follow, in one step rather than one per hit. */
+  private async check(hit: FoundMatch, rule: LiteralRule): Promise<Verdict> {
     const { overlay } = this.context.session;
     let onDisk: string | undefined;
     try {
       if (overlay.patchOf(hit.line) === undefined) onDisk = await this.lines.strict(hit.line);
     } catch (error) {
-      if (error instanceof PartialLineError) return null;
+      if (error instanceof PartialLineError) return { resume: { line: hit.line + 1, col: 0 } };
       throw error;
     }
     // No I/O from here on: the overlay is read in one consistent state.
     const line = origToVirtual(overlay, hit.line);
+    if (line === null) return { resume: { line: overlay.deletions.endAt(overlay.deletions.lowerBound(hit.line)), col: 0 } };
     const text = overlay.patchOf(hit.line) ?? onDisk;
-    if (line === null || text === undefined || !matchesAt(text, rule, hit.col)) return null;
-    return { line, col: hit.col, length: rule.needle.length };
+    if (text === undefined || !matchesAt(text, rule, hit.col)) return { resume: { line: hit.line, col: hit.col + 1 } };
+    return { match: { line, col: hit.col, length: rule.needle.length } };
   }
 }

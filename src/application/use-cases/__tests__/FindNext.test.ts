@@ -63,6 +63,17 @@ describe("FindNext", () => {
     expect(await ask([1, 3], [1, 0])).toBeNull();
   });
 
+  it("leaves a line too long to be shown, or a run of deleted lines, in one step", async () => {
+    const { ask, file, finder, session } = await finding(["foo foo foo", "x", "foo", "foo", "foo", "foo"]);
+    file.maxLine = 5;
+    expect(await ask([0, 0], [0, 0])).toEqual({ line: 2, col: 0, length: 3 });
+    expect(finder.spans.map((span) => span.from)).toEqual([at(0, 0), at(1, 0)]);
+    session.overlay.deletions.addRange(2, 5);
+    session.overlay.changed();
+    expect(await ask([1, 0], [1, 0])).toEqual({ line: 2, col: 0, length: 3 });
+    expect(finder.spans.slice(2).map((span) => span.from)).toEqual([at(1, 0), at(5, 0)]);
+  });
+
   it("answers no match once stopped, and only the newest search answers", async () => {
     const { finder, find, start, answers, session } = await finding(["foo", "foo"]);
     let resume = (): void => undefined;

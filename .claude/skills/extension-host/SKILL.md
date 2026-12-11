@@ -109,7 +109,9 @@ first over the whole piece when it cannot cross a line end (`isLineBound`,
 `cancelFindNext`, answered by `nextMatch`): `WorkerMatchFinder` runs the
 search workers in their first hit mode, then each hit is checked on its
 line as edited (`origToVirtual`, the patch or the disk line), so a deleted
-or changed line never yields a match. One at a time; a new one stops the
+or changed line never yields a match. A hit on a deleted line or on a line
+too long to be shown makes it resume past the deleted range or the line, in
+one worker round. One at a time; a new one stops the
 one before. It never waits in the queue, and its waits for the edits and
 the gate end on abort: `FileAccess.release`, called from a queued save,
 awaits it.
