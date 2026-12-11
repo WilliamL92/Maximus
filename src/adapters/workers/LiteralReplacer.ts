@@ -2,6 +2,7 @@ import { readSync } from "node:fs";
 import { isWordByte } from "../bytes/ascii-bytes";
 import { NeedleFinder, needleFinder } from "../bytes/NeedleFinder";
 import { ReplaceProgress } from "./replace-progress";
+import { threadBuffer } from "./thread-buffers";
 import { ReplaceSink } from "./ReplaceSink";
 
 const chunkBytes = 1 << 20;
@@ -37,7 +38,7 @@ export class LiteralReplacer {
     this.needle = query.needle;
     this.replacement = Buffer.from(query.replacement);
     this.finder = needleFinder(query.needle, query.caseInsensitive);
-    this.bytes = Buffer.allocUnsafe(chunkBytes + query.needle.length + 8);
+    this.bytes = threadBuffer("read", chunkBytes + query.needle.length + 8).bytes;
   }
 
   run(source: number): void {

@@ -19,6 +19,7 @@ export default {
     "Every webview message is validated at the host boundary; errors reach the webview through safeErrorMessage only (security skill).",
     "Text the user reads (catalogues, release notes, strings in code) uses no dash as punctuation: no em dash, no en dash outside a number range, no lone hyphen. Write a comma, a colon, parentheses or a new sentence (ADR 0008).",
     "Text fits in every language: the editor's toolbar, bars and banners show their text whole in all six languages at the 640×360 minimum editor (no overflow, clipping or truncated label); layouts wrap instead of fixing a width, and the layout suite checks it (ADR 0013).",
+    "The README's performance table follows the code: a change to the hot path (the files tools/bench/hot-path.mjs lists) reruns `npm run bench:readme` and commits the new table with it; npm run check fails until then (ADR 0017, performance skill).",
   ],
   changelog: {
     userVisible: [/^src\//, /^l10n\//, /^package(?:\.nls(?:\.[\w-]+)?)?\.json$/],

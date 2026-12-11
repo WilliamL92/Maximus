@@ -7,6 +7,7 @@ import { utf8SplitPoint } from "../bytes/utf8-bytes";
 import { HitBatcher } from "./hit-batcher";
 import { RegexLines } from "./RegexLines";
 import { ScanRange, SearchProgress } from "./scan-range";
+import { threadBuffer } from "./thread-buffers";
 
 const lineFeed = 0x0a;
 const chunkBytes = 1 << 20;
@@ -19,7 +20,7 @@ const maxLineBytes = 1 << 26;
  *  are decoded: a character is never cut in two at a chunk boundary. Line
  *  numbers come from the index anchors, only where a match needs one. */
 export class RegexScanner {
-  private buffer = new ScanBuffer(chunkBytes + (1 << 16));
+  private buffer = threadBuffer("read", chunkBytes + (1 << 16));
   private readonly lines: RegexLines;
 
   constructor(pattern: { source: string; flags: string }, hits: HitBatcher) {

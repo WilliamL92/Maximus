@@ -1,5 +1,4 @@
 import { stat } from "node:fs/promises";
-import { join } from "node:path";
 import { ReplaceEngine, ReplaceHooks, ReplaceOutcome } from "../../application/ports/ReplaceEngine";
 import { AbortError } from "../../domain/cancel/AbortFlag";
 import { MaximusError, MaximusErrorCode } from "../../domain/errors/MaximusError";
@@ -12,8 +11,8 @@ import { commitTemp, discardTemp } from "../fs/temp-file";
 import { tempPathFor, trackTemp } from "../fs/temp-path";
 import { assertReplaceable, resolveWriteTarget } from "../fs/write-target";
 import { replaceEngineOf } from "./replace-job";
-import { runWorkers } from "./run-workers";
 import { ReplaceJob, ReplaceWorkerMessage } from "./worker-jobs";
+import { WorkerPool } from "./WorkerPool";
 
 type Done = Extract<ReplaceWorkerMessage, { type: "done" }>;
 
@@ -29,7 +28,7 @@ function workerError(message: Extract<ReplaceWorkerMessage, { type: "error" }>):
  *  renamed over and its index installed. Nothing matched: the file is not
  *  touched at all. */
 export class WorkerReplaceEngine implements ReplaceEngine {
-  constructor(private readonly script = join(__dirname, "replace-worker.js")) {}
+  constructor(private readonly pool: WorkerPool) {}
 
   async replaceAll(file: { path: string; index: SparseLineIndex }, query: ReplaceQuery, hooks: ReplaceHooks): Promise<ReplaceOutcome> {
     const matcher = replaceMatcher(query);
@@ -42,6 +41,7 @@ export class WorkerReplaceEngine implements ReplaceEngine {
     const tempPath = tempPathFor(target.path);
     trackTemp(tempPath);
     const job: ReplaceJob = {
+      kind: "replace",
       sourcePath: target.path,
       tempPath,
       attrs: tempAttrsFor(target),
@@ -71,11 +71,11 @@ export class WorkerReplaceEngine implements ReplaceEngine {
     }
   }
 
-  /** Runs the worker; settles once its thread is gone, its handles too. */
+  /** Runs the job; settles once its files are closed. */
   private async run(job: ReplaceJob, totalBytes: number, hooks: ReplaceHooks): Promise<Done> {
     const result: { done?: Done } = {};
     let lastReport = 0;
-    await runWorkers<ReplaceJob, ReplaceWorkerMessage>(this.script, [job], (message, _index, control) => {
+    await this.pool.run<ReplaceWorkerMessage>([job], (message, _index, control) => {
       if (message.type === "progress") {
         const now = Date.now();
         if (now - lastReport <= reportIntervalMs) return;

@@ -1,6 +1,5 @@
 import { stat } from "node:fs/promises";
 import { availableParallelism, totalmem } from "node:os";
-import { join } from "node:path";
 import { SearchEngine, SearchListener } from "../../application/ports/SearchEngine";
 import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
@@ -11,8 +10,9 @@ import { defaultMaxHits } from "../../domain/search/hit-limit";
 import { HitStore } from "../../domain/search/HitStore";
 import { workerRegex } from "../../domain/search/matcher";
 import { SearchQuery } from "../../protocol/WebviewRequest";
-import { runWorkers, WorkerControl } from "./run-workers";
+import { WorkerControl } from "./PoolRun";
 import { SearchJob, SearchWorkerMessage } from "./worker-jobs";
+import { WorkerPool } from "./WorkerPool";
 
 type Query = SearchQuery & { workers: number; maxHits?: number };
 
@@ -20,6 +20,7 @@ function jobsFor(file: { path: string; index: SparseLineIndex }, query: Query, r
   const regex = query.isRegex ? workerRegex(query) : undefined;
   const needle = Buffer.from(query.query, "utf8");
   return ranges.map(({ startByte, endByte, startLine, endLine }, workerId) => ({
+    kind: "search",
     filePath: file.path,
     startByte,
     endByte,
@@ -41,7 +42,7 @@ function jobsFor(file: { path: string; index: SparseLineIndex }, query: Query, r
  *  arrays, in file order once joined by worker. At the hit limit the
  *  workers stop and the store keeps what it has, marked truncated. */
 export class WorkerSearchEngine implements SearchEngine {
-  constructor(private readonly script = join(__dirname, "search-worker.js")) {}
+  constructor(private readonly pool: WorkerPool) {}
 
   async search(file: { path: string; index: SparseLineIndex }, query: Query, listener: SearchListener, abort: AbortFlag): Promise<HitStore> {
     const store = new HitStore();
@@ -69,8 +70,7 @@ export class WorkerSearchEngine implements SearchEngine {
       store.truncated = true;
       control.stopAll();
     };
-    await runWorkers<SearchJob, SearchWorkerMessage>(
-      this.script,
+    await this.pool.run<SearchWorkerMessage>(
       jobs,
       (message, i, control) => {
         if (store.truncated) return;

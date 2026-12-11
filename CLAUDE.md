@@ -112,6 +112,12 @@ prepaChess repos'; only `tools/quality/config.mjs` is this repo's.
     show their text whole in all six languages in a 640×360 editor. Fix the
     layout, not the gate; the layout suite checks it (ADR 0013, `testing`
     skill, *Layout cases*).
+11. **The README's performance table follows the code**: a change to the
+    hot path (the files `tools/bench/hot-path.mjs` lists: workers, file
+    adapters, index, search and save rules, the use cases that open, read,
+    search, save and replace, the bench) reruns `npm run bench:readme` and
+    commits the new table with it. `npm run check` fails while the table
+    names other code (ADR 0017, `performance` skill, *README bench*).
 
 ## When to consult a skill
 
@@ -146,21 +152,21 @@ src/
 │                   Save As, backup, revert), router/ (WebviewRouter: the
 │                   validated boundary)
 ├─ adapters/        fs/ (line reader, in-place save, binary rewrite,
-│                   temporary files, safe rename, file identity),
-│                   workers/ (index, search and replace workers and their
-│                   engines), vscode/ (channel, dialogs, settings,
-│                   translator, page)
+│                   clone, temporary files, safe rename, file identity),
+│                   workers/ (the worker pool, its index, search and
+│                   replace jobs and their engines), vscode/ (channel,
+│                   dialogs, settings, translator, page)
 ├─ composition/     The real adapters, a document's use cases, the provider
 ├─ extension.ts     activate(): the custom editor and "Open With Maximus"
 ├─ webview/         The webview's own hexagon (`webview` skill): domain/,
 │                   application/, adapters/, ui/ (+ ui/styles/), main.ts
 └─ test/            i18n/ (catalogue, key, hard-coded text and dash gates),
-                    layout/ (the layout suite's scene, detectors, CJK font)
+                    layout/ (the layout suite's scene, detectors, CJK font),
+                    bench/ (the README table's fingerprint gate)
 l10n/               bundle.l10n.<language>.json (host and webview words)
 package.nls*.json   The manifest's words (commands, settings)
 media/              Build output (webview bundle, highlight.js) + icon.png
-out/                Build output (extension.js, index-worker.js,
-                    search-worker.js, replace-worker.js)
+out/                Build output (extension.js, pool-worker.js)
 tools/              build-host, build-webview, bundle-highlight, watch,
                     changelog helpers, sample generators, bench/,
                     cjk-metrics-font, quality/ + hooks/
@@ -170,7 +176,8 @@ docs/adr/           Architecture decision records
 ## How a huge file stays fast
 
 Opening runs `OpenDocument`: worker threads (one per core, 16 MB files and
-up) scan byte ranges for line feeds and the host keeps one offset every
+up, taken from a pool that keeps them 20 s between jobs, ADR 0016) scan
+byte ranges for line feeds and the host keeps one offset every
 `maximus.indexEveryNLines` lines. A read seeks to the nearest anchor and
 scans at most that many lines. The webview asks for the lines around its
 viewport (`requestLines`) and for the search hits on them
@@ -179,8 +186,9 @@ workers get the anchors of their range in shared memory and count line
 feeds only from the last one before a hit (ADR 0015). Edits live in
 `EditOverlay` until a save: in place when every edited line keeps its byte
 length, otherwise a binary rewrite that copies the untouched bytes into a
-temporary file renamed over the original, then the index is patched rather
-than rebuilt. Replace All runs in a worker that writes the new file and
+temporary file renamed over the original (a clone where the file system
+can, rewritten from the first edit on: ADR 0018), then the index is
+patched rather than rebuilt. Replace All runs in a worker that writes the new file and
 returns its index. Every change to a document goes through its queue, and
 an edit names the revision and the text it was made on (ADR 0014). ADR
 0009 lists the invariants.

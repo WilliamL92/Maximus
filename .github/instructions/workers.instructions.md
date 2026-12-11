@@ -6,22 +6,31 @@ description: "Rules specific to worker_threads (CPU-bound, isolated)"
 # Workers (CPU-bound)
 
 ## Context
-`index-worker.ts`, `search-worker.ts` and `replace-worker.ts` run in
-`worker_threads`, each bundled on its own (`out/index-worker.js`,
-`out/search-worker.js`, `out/replace-worker.js`). Isolated from the host: no
-`vscode`, no DOM, no `console.log` (it goes nowhere). They talk only through
-`parentPort.postMessage`; the host side is `WorkerIndexBuilder`,
-`WorkerSearchEngine` and `WorkerReplaceEngine` over `run-workers.ts`.
+`pool-worker.ts` runs in the `worker_threads` of `WorkerPool`, bundled on
+its own (`out/pool-worker.js`), and runs the jobs it is given one at a
+time: `run-index-job.ts`, `run-search-job.ts` or `run-replace-job.ts`,
+picked by `job.kind`. Isolated from the host: no `vscode`, no DOM, no
+`console.log` (it goes nowhere). Jobs talk only through their `JobChannel`;
+the host side is `WorkerIndexBuilder`, `WorkerSearchEngine`,
+`WorkerMatchFinder` and `WorkerReplaceEngine` over `WorkerPool` and
+`PoolRun` (ADR 0016).
 
 ## Rules
-- **Open and close the file synchronously** (`openSync`, `closeSync`): a
-  worker terminated while an asynchronous close is pending keeps the
-  descriptor, and Windows then refuses to rename the file.
-- **Reuse a buffer nothing keeps a view on**: the index worker reads every
-  chunk into one 4 MB buffer; the scanners slide a window over their own
-  buffer (`ScanBuffer`), keeping only the unfinished line. Buffers
-  transferred to the host are allocated fresh for the next batch
-  (`hit-batcher.ts`).
+- **Open and close the file synchronously** (`openSync`, `closeSync`) and
+  close it before the job returns: `pool-worker.ts` posts the job's last
+  message after that, and the host may rename the file as soon as every
+  job of a run has ended. A thread terminated while an asynchronous close
+  is pending keeps the descriptor, and Windows then refuses the rename.
+- **Check the stop signal at every read** (`channel.stop.check()`, done by
+  `SearchProgress` and `ReplaceProgress`): it throws `JobStopped`, which
+  ends the job as `stopped`. A job that does not check within 250 ms has
+  its thread terminated.
+- **Reuse the thread's buffers**: a pooled thread waiting for work runs no
+  garbage collection, so a buffer per job stays. Read into
+  `threadBuffer("read", size)` and write from `threadBuffer("write",
+  size)`; the scanners slide a window over theirs (`ScanBuffer`), keeping
+  only the unfinished line. Buffers transferred to the host are allocated
+  fresh for the next batch (`hit-batcher.ts`).
 - **Transferables**: post typed arrays with `[array.buffer]` as the second
   argument of `postMessage`. Never touch a buffer after transferring it.
 - **Batch size**: 16,384 hits (`hit-batcher.ts`: lines `Uint32Array`, or
@@ -30,7 +39,7 @@ description: "Rules specific to worker_threads (CPU-bound, isolated)"
   (`hit-limit.ts`) stops the search.
 - **First hit mode** (`SearchJob.first`, for Ctrl+D): `FirstHit` skips the
   hits before `first`, sends the first one at once and throws
-  `FirstHitFound`, which the worker catches to post `done`. The host
+  `FirstHitFound`, which `runSearchJob` catches to end as `done`. The host
   (`WorkerMatchFinder`) reads the first 16 MB with one worker, then shares
   the rest as a search does and keeps the first hit of the earliest range.
 - **Range boundaries** come from the host, aligned on line starts by the
@@ -50,8 +59,9 @@ description: "Rules specific to worker_threads (CPU-bound, isolated)"
 
 ## Anti-patterns
 - ❌ `parentPort.postMessage({ hits: bigArray })` without a transfer list.
-- ❌ `Buffer.allocUnsafe(chunk)` on every read where nothing keeps a view on
-  the previous one.
+- ❌ `Buffer.allocUnsafe(chunk)` on every read, or once per job, where
+  nothing keeps a view on the previous one.
+- ❌ A loop over the file that never calls `channel.stop.check()`.
 - ❌ `chunk.toString("utf8")` to scan: stay in bytes.
 - ❌ `JSON.stringify` to transfer.
 - ❌ Looking for the end of a line through the whole remaining chunk:

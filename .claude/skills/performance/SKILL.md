@@ -24,9 +24,15 @@ shared by every extension: blocking it freezes all of VS Code.
   each window out in one gathered write.
 - An asynchronous `open` or `close` of the file in a worker: a worker
   terminated while a close is pending keeps the descriptor, and Windows
-  then refuses every rename of the file (saves failed with `EPERM`). Workers
-  use `openSync` / `closeSync`, and `run-workers.ts` settles only once every
-  thread is gone.
+  then refuses every rename of the file (saves failed with `EPERM`). Jobs
+  use `openSync` / `closeSync`, and `pool-worker.ts` posts a job's last
+  message only once its files are closed: a run ends when every job has
+  let go of the file.
+- A thread started per job: `WorkerPool` keeps its threads 20 s between
+  jobs (ADR 0016); starting 12 costs 200 ms, more than a whole Ctrl+D.
+- A buffer allocated per job in a pooled thread: a thread waiting for work
+  runs no garbage collection, so each job's garbage stays (32 MB a thread
+  after 20 jobs). Take the thread's own (`threadBuffer`).
 - A view (`subarray`) per small copy in a per-match loop: `Buffer#copy`
   allocates nothing, and Replace All copies twice per replacement.
 - A constant pixel threshold for "scrolled to the bottom": the scrollbar is
@@ -48,8 +54,9 @@ shared by every extension: blocking it freezes all of VS Code.
 
 ## Always
 
-- **Workers for scans.** `WorkerIndexBuilder` and `WorkerSearchEngine` run
-  one worker per core (`workerCount`: the `maximus.searchWorkers` setting,
+- **Workers for scans**, from the pool. `WorkerIndexBuilder` and
+  `WorkerSearchEngine` run one job per core (`workerCount`: the
+  `maximus.searchWorkers` setting,
   never more than the cores, one below 16 MB, at least 8 MB each); Replace
   All runs in one worker. Search ranges start on index anchors
   (`splitByAnchors`), so a worker knows its first line number without a
@@ -71,7 +78,9 @@ shared by every extension: blocking it freezes all of VS Code.
   (`newline-scan.ts`), a literal with ASCII case folded found by a regular
   expression over a Latin-1 view (`NeedleFinder`), and the UTF-16 column of
   a short run counted without decoding it (`utf16Units`).
-- **Abort for real**: a cancelled search terminates its workers at once.
+- **Abort for real**: a cancelled run raises its stop cell; each job stops
+  at its next read (1 MB for a search or Replace All, 4 MB for the index),
+  and a thread that has not within 250 ms is terminated (ADR 0016).
 - **Cache only the window**: the webview keeps the lines around the
   viewport and the hits of those lines (`queryHitsRange`).
 
@@ -83,41 +92,46 @@ shared by every extension: blocking it freezes all of VS Code.
 | Read 60 lines | seek to the anchor or a nearer recent line start, scan at most `indexEveryNLines` lines | `FsLineReader`, `ReadHints`, `line-offsets.ts` |
 | Search | parallel scan; a literal by memmem or a folding regex (`LiteralScanner`, `NeedleFinder`); a regex on 32 KB of decoded lines, over the whole piece first when it cannot cross a line end (`RegexScanner`, `RegexLines`); lines numbered from the last anchor (`LineCursor`) | `WorkerSearchEngine` |
 | Save, same byte lengths | the edited lines written over the old bytes | `in-place-save.ts` |
-| Save, other lengths | copy of untouched bytes, no decoding | `EditedCopy.ts`, `plan-edits.ts` |
+| Save, other lengths | copy of untouched bytes, no decoding; where the file system clones, a clone and only the bytes from the first edit on (ADR 0018) | `EditedCopy.ts`, `plan-edits.ts`, `clone-temp.ts` |
 | Index after a save | nothing, a patch, or (rarely) a rebuild | `SaveDocument`, `patch-sparse-index.ts` |
-| Replace All | one worker: a literal on raw bytes, a regex per line on 32 KB pieces, its template read once (`compileReplacement`); it returns the new file's anchors | `replace-worker.ts`, `WorkerReplaceEngine` |
+| Replace All | one worker: a literal on raw bytes, a regex per line on 32 KB pieces, its template read once (`compileReplacement`); it returns the new file's anchors | `run-replace-job.ts`, `WorkerReplaceEngine` |
 
 ## Bench
 
 A change to a hot path is measured against the build before it, on the same
-machine, cache warm, within 20 % or better on every step:
+machine, within 20 % or better on every step:
 
 ```bash
 node tools/bench/bench-file.mjs samples/bench-2g.log 2048   # once
 npm run compile && cp -r out ../maximus-out-before    # the build before (from its commit)
-node tools/bench/bench.mjs <out-dir> samples/bench-2g.log --replace
+node tools/bench/bench.mjs <out-dir> samples/bench-2g.log --replace [--json]
 ```
 
 `tools/bench/bench.mjs` loads a built `out/extension.js` against a stand-in
 `vscode` module and prints, in ms: open, four searches, 200 random reads,
-the three saves, Replace All, and the memory. It edits and rewrites the file:
-bench a copy. Reference, 2 GB and 44.6 million lines, 28 cores, NVMe:
+Ctrl+D to a match off screen, the three saves, Replace All, and the peak
+memory of the process, workers included (they are threads of the host). It
+edits and rewrites the file: bench a copy. Disk writes are noisy on a
+laptop: run each build in turn, twice or more, and keep the best. Measure
+memory with every change to a worker.
 
-| open | literal | rare | regex | case + word | 200 reads | in place | surgical | line count | Replace All |
-|------|---------|------|-------|-------------|-----------|----------|----------|------------|-------------|
-| 374 | 872 | 678 | 984 | 666 | 42 | 351 | 648 | 1131 | 83077 |
+## README bench
 
-On 200 MB the medians of seven searches are 233, 109, 159 and 172 ms (literal,
-rare, regex, case + word): most of that is starting a worker per core, which
-is why each worker is a single bundled file (ADR 0010).
+The README's *Performance* table compares the release it names with this
+tree on 1, 5 and 10 GB, and records the fingerprint of the code it measured
+(ADR 0017). `tools/bench/hot-path.mjs` lists that code and prints the
+fingerprint; once the code changes (comments and spacing aside),
+`npm run check` fails until the table is measured again:
 
-That table predates ADR 0015. Measured since on a 12 core WSL machine, one
-worker on 256 MB against the build before: a search finding nothing about
-1.8 times faster, a rare literal 2 times, a sparse regex 1.5 to 1.8 times, a
-regex Replace All with groups 2.3 times, a literal one 1.2 times, the index
-scan 1.6 times; searches matching on most lines unchanged. Peak memory of
-the host during a regex search on 12 workers: about 640 MB before, 270 MB
-after. Measure memory with every change to a worker: `process.memoryUsage()`
-sampled during the run, workers included, since they are threads of the
-host. Rerun the
-reference on the 28 core machine to refresh it.
+```bash
+npm run bench:readme    # about 1.5 h on a 12 core laptop, 22 GB free
+git add README.md       # the table goes in the same commit as the change
+```
+
+It builds the release once into `samples/readme-bench/` (`--files <dir>`
+for a disk with room), writes each file afresh, runs both builds in turn,
+twice, and keeps the best of each. The release stays the one the table
+names: moving it (`--since <tag>`) is a decision of its own, since the
+table then shows the gains of fewer versions. `--sizes` or `--rounds` make
+a trial run that only prints. A rename on the hot path costs a run too: the
+fingerprint cannot tell it from a change.

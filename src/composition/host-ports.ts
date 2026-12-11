@@ -14,6 +14,7 @@ import {
 import { WorkerIndexBuilder } from "../adapters/workers/WorkerIndexBuilder";
 import { WorkerReplaceEngine } from "../adapters/workers/WorkerReplaceEngine";
 import { WorkerMatchFinder } from "../adapters/workers/WorkerMatchFinder";
+import { WorkerPool } from "../adapters/workers/WorkerPool";
 import { WorkerSearchEngine } from "../adapters/workers/WorkerSearchEngine";
 import { OverlayWriter } from "../application/ports/DocumentWriters";
 import { FileProbe } from "../application/ports/FileProbe";
@@ -47,15 +48,16 @@ export interface HostPorts {
   cutMark: string;
 }
 
-export function createHostPorts(): HostPorts {
+/** The workers come from `pool`, shared by every editor. */
+export function createHostPorts(pool: WorkerPool): HostPorts {
   const translator = new VscodeTranslator();
   const mark = cutMark(translator.t(webviewText.lineTruncated));
   return {
     readers: new FsLineReaders(mark),
-    indexBuilder: new WorkerIndexBuilder(),
-    searchEngine: new WorkerSearchEngine(),
-    matchFinder: new WorkerMatchFinder(),
-    replaceEngine: new WorkerReplaceEngine(),
+    indexBuilder: new WorkerIndexBuilder(pool),
+    searchEngine: new WorkerSearchEngine(pool),
+    matchFinder: new WorkerMatchFinder(pool),
+    replaceEngine: new WorkerReplaceEngine(pool),
     overlayWriter: new FsOverlayWriter(),
     probe: new FsFileProbe(),
     backups: new FsBackupStore((backupId) => vscode.Uri.parse(backupId).fsPath),

@@ -64,11 +64,18 @@ system message stays as the system wrote it.
 - A symbolic link is written through, never replaced by a plain file
   (`write-target.ts`); a file that is not a regular file, or is read-only,
   is refused before any byte is copied.
+- A clone (`clone-temp.ts`, ADR 0018) is made by path with
+  `COPYFILE_EXCL`, so the path must name the file being read (same device
+  and inode) before and after it; it is opened with `O_NOFOLLOW` and kept
+  only if it is a plain file with one link and our owner. It gets the
+  file's mode at once, so it is tried only for a file whose owner and group
+  are ours; never on Windows, never for Save As.
 - Removed on every error path; `FsTempSweeper` removes what an interrupted
   save left when the file is opened again (only the exact names saves give,
   none touched in the last 30 s).
 - Every handle on the file is given back before the rename
-  (`FileAccess.release`, workers ended): Windows refuses to replace an open
+  (`FileAccess.release`, every job of the run ended with its files closed;
+  pooled threads stay, holding none): Windows refuses to replace an open
   file. `safeRename` retries `EPERM`, `EBUSY` and `EACCES` on Windows with a
   short backoff (an antivirus or the indexer holding the file), `EBUSY`
   elsewhere.

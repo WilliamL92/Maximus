@@ -30,6 +30,13 @@ Decision record: `docs/adr/0011-push-to-ship-releases.md`.
 `quality.yml` also runs on pull requests and branch pushes. Work happens on
 branches; merging into `master` ships.
 
+The README is the Marketplace page, so its *Performance* table ships with
+every release: a branch that changes the hot path carries a fresh table
+(`npm run bench:readme`, ADR 0017), or `npm run check`, and with it the
+release, fails. CI cannot measure it (no 10 GB files, no steady machine):
+it only checks that the table names the code (`performance` skill,
+*README bench*).
+
 ## Never
 
 - `vsce publish` from a machine, or a push to `master` to "try" something.

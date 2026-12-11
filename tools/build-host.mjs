@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Builds the extension host: the entry point and each worker become one
-// self-contained file in out/. Every search spawns a worker per core, and
-// each one loads its whole module graph: a single file keeps that start
-// cost flat (ADR 0010). `--watch` rebuilds on every change.
+// Builds the extension host: the entry point and the pooled worker become
+// one self-contained file each in out/. A worker loads its whole module
+// graph when it starts: a single file keeps that start cost flat (ADR 0010),
+// and one script for every job lets a thread go from indexing to searching
+// (ADR 0016). `--watch` rebuilds on every change.
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +15,7 @@ const outdir = path.join(root, "out");
 const options = {
   entryPoints: {
     extension: path.join(root, "src", "extension.ts"),
-    "index-worker": path.join(workers, "index-worker.ts"),
-    "search-worker": path.join(workers, "search-worker.ts"),
-    "replace-worker": path.join(workers, "replace-worker.ts"),
+    "pool-worker": path.join(workers, "pool-worker.ts"),
   },
   bundle: true,
   format: "cjs",

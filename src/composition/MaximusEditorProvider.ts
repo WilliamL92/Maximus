@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import * as vscode from "vscode";
 import { renderPage } from "../adapters/vscode/page-html";
 import { VscodeWebviewChannel } from "../adapters/vscode/VscodeWebviewChannel";
+import { WorkerPool } from "../adapters/workers/WorkerPool";
 import { WebviewRouter } from "../application/router/WebviewRouter";
 import { DocumentSession } from "../application/state/DocumentSession";
 import { translateWebviewText } from "../protocol/webview-text";
@@ -20,11 +21,18 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
   readonly onDidChangeCustomDocument = this.changes.event as vscode.Event<vscode.CustomDocumentEditEvent<MaximusDocument>>;
 
   static register(context: vscode.ExtensionContext): vscode.Disposable {
-    const provider = new MaximusEditorProvider(context.extensionUri, createHostPorts());
-    return vscode.window.registerCustomEditorProvider(MaximusEditorProvider.viewType, provider, {
+    const pool = new WorkerPool();
+    const provider = new MaximusEditorProvider(context.extensionUri, createHostPorts(pool));
+    const registration = vscode.window.registerCustomEditorProvider(MaximusEditorProvider.viewType, provider, {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: false,
     });
+    return {
+      dispose: () => {
+        registration.dispose();
+        pool.dispose();
+      },
+    };
   }
 
   constructor(

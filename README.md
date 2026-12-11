@@ -10,12 +10,33 @@ VS Code refuses to open files larger than ~50 MB. Maximus removes this limit ent
 - **Full-text search.** Find any needle across the entire file in seconds, with regex, case-sensitivity and whole-word options.
 - **Find & Replace.** Replace all occurrences across the file with live progress.
 - **Full editing.** Click anywhere to type. Copy, cut and paste, insert and delete lines, undo/redo. Edits are stored in memory and only touch the disk when you save.
-- **Smart save.** If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite.
+- **Smart save.** If your edits don't change line sizes, Maximus patches the file in place (< 50 ms). Otherwise it performs a surgical binary rewrite, which on a Mac, or on a btrfs or XFS disk, only writes from your first change onward.
 - **Go to Line** (`Ctrl+G`). Jump to any line/column instantly, even in a 40-million-line file.
 - **Multiple cursors** (`Ctrl+D`). Double-click a word or press `Ctrl+D`, then add its next occurrences one by one, even far away in the file, and type at all of them at once.
 - **Syntax highlighting.** 35+ languages highlighted on visible lines only, with no overhead.
 - **Works everywhere.** Linux, macOS, Windows. No native dependencies.
 - **Speaks your language.** The editor follows VS Code's display language: English, French, German, Spanish, Japanese or Simplified Chinese.
+
+## Performance
+
+<!-- readme-bench hot path: eaed30ad7c97ae7d -->
+Each cell reads: version 0.1.5 → this version (how many times faster). Measured on 2026-12-11 with `npm run bench:readme`, on files of numbered log lines, on one machine: AMD Ryzen 5 PRO 7530U with Radeon Graphics, 12 threads, 7 GB of memory, Linux on WSL 2. Times are the best of 1 runs; the 1 GB file fits in the memory cache, the larger ones are read from the disk.
+
+| Operation | 0.01 GB | 0.02 GB |
+| --- | --- | --- |
+| Open (every line indexed) | 94 ms → 100 ms (0.9×) | 138 ms → 104 ms (1.3×) |
+| Search a common word | 88 ms → 40 ms (2.2×) | 110 ms → 55 ms (2.0×) |
+| Search a rare text | 68 ms → 13 ms (5.2×) | 67 ms → 19 ms (3.5×) |
+| Search a regular expression | 84 ms → 45 ms (1.9×) | 112 ms → 47 ms (2.4×) |
+| Search with case and whole word | 62 ms → 50 ms (1.2×) | 84 ms → 51 ms (1.6×) |
+| `Ctrl+D` to a match off screen | 37 ms → 1.8 ms (20×) | 33 ms → 1.9 ms (18×) |
+| 200 jumps through the file | 62 ms → 70 ms (0.9×) | 64 ms → 69 ms (0.9×) |
+| Save a line of the same length | 8.0 ms → 14 ms (0.6×) | 19 ms → 13 ms (1.5×) |
+| Save a shorter line | 57 ms → 49 ms (1.2×) | 78 ms → 92 ms (0.8×) |
+| Save a line split in two | 49 ms → 38 ms (1.3×) | 83 ms → 130 ms (0.6×) |
+| Replace All | 103 ms → 76 ms (1.4×) | 183 ms → 200 ms (0.9×) |
+| Peak memory | 120 MB → 103 MB (1.2×) | 138 MB → 134 MB (1.0×) |
+<!-- /readme-bench -->
 
 ## How to use
 

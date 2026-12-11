@@ -3,6 +3,7 @@ import { MaximusError } from "../../domain/errors/MaximusError";
 import { compileReplacement } from "../../domain/search/replace-line";
 import { pieceEnd } from "../bytes/line-pieces";
 import { ReplaceProgress } from "./replace-progress";
+import { threadBuffer } from "./thread-buffers";
 import { ReplaceSink } from "./ReplaceSink";
 
 const chunkBytes = 1 << 20;
@@ -14,7 +15,7 @@ const maxLineBytes = 1 << 28;
  *  String#replace would on that line. Untouched lines and every terminator
  *  are copied byte for byte: CRLF and bytes that are not UTF-8 survive. */
 export class RegexReplacer {
-  private buffer = Buffer.allocUnsafe(chunkBytes + (1 << 16));
+  private buffer = threadBuffer("read", chunkBytes + (1 << 16)).bytes;
   private readonly fill: (match: RegExpExecArray) => string;
 
   constructor(

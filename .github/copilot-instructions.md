@@ -24,9 +24,8 @@ words, the page markup):
   `src/composition/` and `src/extension.ts`.
 - **Webview**: `src/webview/domain/` ← `application/` ← `adapters/`, `ui/`,
   wired by `src/webview/main.ts`.
-- Builds: esbuild bundles `out/extension.js`, `out/index-worker.js`,
-  `out/search-worker.js`, `out/replace-worker.js` and `media/main.js` +
-  `media/main.css`.
+- Builds: esbuild bundles `out/extension.js`, `out/pool-worker.js` (every
+  worker job) and `media/main.js` + `media/main.css`.
 
 ## The engineering standard
 
@@ -61,26 +60,33 @@ Strict TypeScript: no `any`, no non-null `!`, no `@ts-ignore`, no
 - No dash as punctuation in text users read (catalogues, release notes, the
   README, strings in code).
 - Text fits at a 640×360 editor in all six languages (layout suite).
+- The README's performance table follows the code: a change to the hot
+  path (the files `tools/bench/hot-path.mjs` lists) reruns
+  `npm run bench:readme` and commits the new table with it; `npm run check`
+  fails until then (ADR 0017).
 
 ## Performance (ADR 0009)
 
 - Never `readFile`/`readFileSync` the user's file; never `split("\n")` more
   than a chunk; never store all hits (`HitStore`, `queryHitsRange`).
-- Scans run in workers, one per core, on ranges aligned on index anchors;
-  Replace All runs in a worker that returns the new file's anchors; typed
-  arrays cross threads as transferables. Workers open and close the file
-  synchronously.
+- Scans run in workers from one pool (`WorkerPool`, threads kept 20 s
+  between jobs), one per core, on ranges aligned on index anchors; Replace
+  All runs in a worker that returns the new file's anchors; typed arrays
+  cross threads as transferables. Jobs open and close the file
+  synchronously, stop at their next read when the run's stop cell is
+  raised, and reuse their thread's buffers (ADR 0016).
 - Progress is throttled per mille or to 80 ms, never one message per chunk.
 - Save in place when byte lengths hold; otherwise a binary rewrite with a
-  ping-pong 16 MB copy; patch the index instead of rebuilding it, lines added
-  and removed included.
+  ping-pong 16 MB copy, on a clone from the first edit on where the file
+  system clones (ADR 0018); patch the index instead of rebuilding it, lines
+  added and removed included.
 - Every change to a document goes through its `TaskQueue`; every handle on
   the file is released before a rename (ADR 0014).
 - In the webview, every scroll conversion goes through the domain's scroll
   mapping (compressed above 30 million pixels).
 - Bench a hot-path change against the previous build:
   `node tools/bench/bench.mjs <out-dir> <file>`; more than 20 % slower must be
-  justified.
+  justified. Then refresh the README table: `npm run bench:readme`.
 
 ## Security
 

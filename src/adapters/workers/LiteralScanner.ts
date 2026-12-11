@@ -7,6 +7,7 @@ import { ScanBuffer } from "../bytes/ScanBuffer";
 import { utf16Units, utf8SplitPoint } from "../bytes/utf8-bytes";
 import { HitBatcher } from "./hit-batcher";
 import { ScanRange, SearchProgress } from "./scan-range";
+import { threadBuffer } from "./thread-buffers";
 
 const lineFeed = 0x0a;
 const chunkBytes = 1 << 20;
@@ -46,7 +47,7 @@ export class LiteralScanner {
     // A match holds the needle's bytes, ASCII case aside: every hit has
     // the same length once decoded.
     this.needleUnits = Buffer.from(query.needle).toString("utf8").length;
-    this.raw = new ScanBuffer(chunkBytes + maxKeep + query.needle.length + 8);
+    this.raw = threadBuffer("read", chunkBytes + maxKeep + query.needle.length + 8);
   }
 
   scan(descriptor: number, range: ScanRange & { marks: LineMarks }, progress: SearchProgress): void {

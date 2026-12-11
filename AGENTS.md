@@ -14,7 +14,8 @@ This is a VS Code extension that opens 100+ GB text files. **Performance is
 the product** (ADR 0009):
 
 1. **No O(file size) work on the extension host's main thread.** Indexing,
-   search and Replace All run in `worker_threads` (`src/adapters/workers/`).
+   search and Replace All run in `worker_threads` from one pool that keeps
+   them between jobs (`WorkerPool`, ADR 0016).
 2. **No whole-file allocation.** `SparseLineIndex` keeps one offset per
    `indexEveryNLines` lines, `EditOverlay` only edited lines, the webview only
    the lines around its viewport.
@@ -24,7 +25,8 @@ the product** (ADR 0009):
 5. **Throttled progress**: per mille or 80 ms.
 6. **Saves touch what changed**: in place when byte lengths hold, otherwise a
    binary rewrite (16 MB ping-pong buffers, no decoding) into a temporary
-   file renamed over the original; the index is patched
+   file renamed over the original, a clone rewritten from the first edit
+   on where the file system clones (ADR 0018); the index is patched
    (`patchSparseIndex`, lines added and removed included), not rebuilt.
    Every change to a document goes through its queue, and every handle on
    the file is released before the rename (Windows).
@@ -38,6 +40,10 @@ the product** (ADR 0009):
    rewrote since it was indexed is never written over (`security` skill).
 9. **Edits name their text**: an edit carries the revision and the text it
    was made on, and the host refuses any other (ADR 0014).
+10. **The README's performance table follows the code**: after a change to
+    the hot path (the files `tools/bench/hot-path.mjs` lists), run
+    `npm run bench:readme` and commit the new table with the change;
+    `npm run check` fails until then (ADR 0017).
 
 And the engineering standard: hexagonal layers checked by `tools/quality`,
 classes behind ports, at most 150 lines a file, comments only for a why, no
@@ -54,6 +60,7 @@ npm run compile               # out/ (host + workers) and media/ (webview)
 npx vsce package              # a local .vsix, nothing published
 code --install-extension maximus-<version>.vsix --force   # then reload the window
 node tools/bench/bench.mjs out <copy of a big file>       # after touching a hot path
+npm run bench:readme          # then the README's table: 1, 5 and 10 GB, about 1.5 h
 ```
 
 **Never push to `master` to try something, and never run `vsce publish`**:

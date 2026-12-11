@@ -29,21 +29,28 @@ export async function readFully(file: FileHandle, buffer: Buffer, length: number
   return got;
 }
 
-/** One gathered write of the pieces, finished piece by piece if short. */
-export async function writePieces(file: FileHandle, pieces: Uint8Array[]): Promise<void> {
-  if (pieces.length === 0) return;
-  if (pieces.length === 1) return writeFully(file, pieces[0]);
+/** One gathered write of the pieces at `position`, finished piece by piece
+ *  if short. Returns the bytes written. */
+export async function writePieces(file: FileHandle, pieces: Uint8Array[], position: number): Promise<number> {
   const total = pieces.reduce((sum, piece) => sum + piece.length, 0);
-  const { bytesWritten } = await file.writev(pieces);
-  if (bytesWritten === total) return;
+  if (pieces.length <= 1) {
+    if (total > 0) await writeFully(file, pieces[0], position);
+    return total;
+  }
+  const { bytesWritten } = await file.writev(pieces, position);
+  if (bytesWritten === total) return total;
   if (!(bytesWritten >= 0)) throw writeFailed();
+  let at = position + bytesWritten;
   let skip = bytesWritten;
   for (const piece of pieces) {
     if (skip >= piece.length) {
       skip -= piece.length;
       continue;
     }
-    await writeFully(file, skip > 0 ? piece.subarray(skip) : piece);
+    const rest = skip > 0 ? piece.subarray(skip) : piece;
+    await writeFully(file, rest, at);
+    at += rest.length;
     skip = 0;
   }
+  return total;
 }

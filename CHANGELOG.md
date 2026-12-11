@@ -20,9 +20,15 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
-- **Speed up opening, searching and Replace All on very large files.**
-  Searches that find few matches and regular expressions gain the most,
-  up to twice as fast.
+- **Speed up opening, searching, Ctrl+D and Replace All on very large
+  files, with much less memory.** Searches that find few matches and
+  regular expressions gain the most, up to twice as fast. Ctrl+D reaches
+  an occurrence far away about twenty times faster, and a search uses
+  less than half the memory it did. The Marketplace page now shows the
+  measured gains on files of 1, 5 and 10 GB.
+- **Save faster on a Mac and on some Linux disks.** When an edit changes
+  the length of a line, only the part of the file from your first change
+  onward is written again, instead of the whole file.
 - **Fix Ctrl+D stalling on very long lines.** Selecting the next
   occurrence could take minutes when many occurrences sat on a line too
   long to be shown, or on lines you had deleted.

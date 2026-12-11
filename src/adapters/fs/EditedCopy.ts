@@ -19,13 +19,15 @@ interface Segment {
   data: Uint8Array | null;
 }
 
-/** A binary copy of `source` into `target` with the planned edits applied.
+/** A binary copy of `source` into `target` with the planned edits applied,
+ *  from byte `from` of both: what comes before is already in `target`.
  *  Two 16 MB buffers take turns: the next window is read while the current
  *  one is written. Each window goes out in one gathered write of [source
  *  bytes | replacement | source bytes | ...], with no copy into another
  *  buffer. Replaced ranges are never read; nothing is decoded. */
 export class EditedCopy {
-  private cursor = 0;
+  private cursor: number;
+  private written: number;
   private next = 0;
   private readonly buffers: [Buffer, Buffer];
 
@@ -33,9 +35,13 @@ export class EditedCopy {
     private readonly files: { source: FileHandle; target: FileHandle },
     private readonly edits: readonly PlannedEdit[],
     private readonly sourceSize: number,
+    from = 0,
   ) {
-    const first = Buffer.allocUnsafe(Math.min(chunkBytes, Math.max(1, sourceSize)));
-    this.buffers = [first, sourceSize > first.length ? Buffer.allocUnsafe(first.length) : first];
+    this.cursor = from;
+    this.written = from;
+    const span = sourceSize - from;
+    const first = Buffer.allocUnsafe(Math.min(chunkBytes, Math.max(1, span)));
+    this.buffers = [first, span > first.length ? Buffer.allocUnsafe(first.length) : first];
   }
 
   /** Returns the last byte written, -1 when nothing was. */
@@ -52,7 +58,7 @@ export class EditedCopy {
       // The next read starts before this write: the two overlap.
       turn = 1 - turn;
       const following = this.planBatch(this.buffers[turn]);
-      await writePieces(this.files.target, pieces);
+      this.written += await writePieces(this.files.target, pieces, this.written);
       lastByte = lastByteOf(pieces, lastByte);
       if (onProgress && current.endCursor - lastReport > progressStepBytes) {
         lastReport = current.endCursor;

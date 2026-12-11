@@ -52,6 +52,18 @@ a time and reads byte by byte only the word that holds the next anchor
 (ADR 0015). Workers open and close the file synchronously (see *Workers* in
 the `performance` skill).
 
+## Workers
+
+Every scan runs on a thread of the provider's `WorkerPool` (ADR 0016), one
+script for every job (`pool-worker.ts`, dispatched on `job.kind`: index,
+search, Replace All). An engine hands the pool its jobs and a handler for
+their messages (`pool.run`); the run settles when every job has posted its
+last message (`done`, `error` or `stopped`), each after closing its files.
+`stopAll` (the first hit found, the hit cap), an abort or a failure raises
+the run's stop cell: every job throws `JobStopped` at its next read, and a
+thread still busy 250 ms later is terminated. Threads idle for 20 s end. A
+job takes its buffers from `threadBuffer`, never a new one per job.
+
 ## Virtual lines and the overlay
 
 The webview numbers lines after the edits ("virtual" lines). `EditOverlay`
@@ -141,7 +153,13 @@ change the webview has not seen (`stale`, `rev` moved).
      a temporary file (`temp-file.ts`), which gets the file's mode and owner
      and replaces it. A symbolic link is written through, a read-only file
      is refused. `maximus.durableSave` flushes the copy before the rename
-     and the folder after it.
+     and the folder after it;
+   - **a rewrite on a clone** where the file system clones (APFS, btrfs,
+     XFS; never on Windows, for Save As or a file of another owner or
+     group): `cloneTemp` makes the temporary file share the file's blocks,
+     `EditedCopy` writes only from the first edit on, and the clone is cut
+     to the new size before the same rename (ADR 0018). Elsewhere the clone
+     fails at once and the plain copy runs.
 3. The reader is released for the rename only, then **the index is
    patched** (`patchSparseIndex`, lines added and removed included); it is
    rebuilt only when the patch would degrade it or the file grew behind the

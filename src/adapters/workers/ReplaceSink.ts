@@ -1,14 +1,14 @@
 import { writeSync } from "node:fs";
 import { MaximusError } from "../../domain/errors/MaximusError";
 import { AnchorScanner } from "../bytes/AnchorScanner";
-import { ScanBuffer } from "../bytes/ScanBuffer";
+import { threadBuffer } from "./thread-buffers";
 
 const sinkBytes = 1 << 22;
 
 /** The output of a Replace All: buffers the new bytes, finds the index
  *  anchors of the new file in them, and writes them out. */
 export class ReplaceSink {
-  private readonly buffer = new ScanBuffer(sinkBytes);
+  private readonly buffer = threadBuffer("write", sinkBytes);
   private length = 0;
   private readonly scanner: AnchorScanner;
   /** Bytes handed to the file so far. */

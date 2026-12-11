@@ -1,14 +1,13 @@
 import { stat } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
 import { IndexBuilder, IndexProgress } from "../../application/ports/IndexBuilder";
 import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
 import { mergeAnchors, SegmentAnchors } from "../../domain/index/merge-anchors";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { splitBytes, workerCount } from "../../domain/index/worker-plan";
 import { SegmentProgress } from "../../domain/progress/SegmentProgress";
-import { runWorkers } from "./run-workers";
 import { IndexJob, IndexWorkerMessage } from "./worker-jobs";
+import { WorkerPool } from "./WorkerPool";
 
 const bytesPerLineGuess = 80;
 
@@ -16,7 +15,7 @@ const bytesPerLineGuess = 80;
  *  anchor every `step` line feeds of its share. The index is only touched
  *  at the end, so it stays as it was when the build fails or is aborted. */
 export class WorkerIndexBuilder implements IndexBuilder {
-  constructor(private readonly script = join(__dirname, "index-worker.js")) {}
+  constructor(private readonly pool: WorkerPool) {}
 
   async build(
     filePath: string,
@@ -37,7 +36,7 @@ export class WorkerIndexBuilder implements IndexBuilder {
     const progress = new SegmentProgress(ranges.map((range) => range.endByte - range.startByte), size);
     const segments: SegmentAnchors[] = ranges.map(() => ({ count: 0, anchors: new Float64Array(0) }));
     let lastByte = 0;
-    const jobs: IndexJob[] = ranges.map((range, workerId) => ({ filePath, ...range, workerId, step: index.step }));
+    const jobs: IndexJob[] = ranges.map((range, workerId) => ({ kind: "index", filePath, ...range, workerId, step: index.step }));
     const onMessage = (message: IndexWorkerMessage, i: number, control: { resolve(): void; reject(error: unknown): void }) => {
       if (message.type === "progress") {
         progress.update(i, message.bytesProcessed);
@@ -53,7 +52,7 @@ export class WorkerIndexBuilder implements IndexBuilder {
         control.reject(new Error(`IndexWorker #${i}: ${message.message}`));
       }
     };
-    await runWorkers<IndexJob, IndexWorkerMessage>(this.script, jobs, onMessage, options.abort);
+    await this.pool.run<IndexWorkerMessage>(jobs, onMessage, options.abort);
     index.install({ ...mergeAnchors(segments, index.step, size), size, endsWithNewline: lastByte === 0x0a });
     onProgress?.({ bytesRead: size, totalBytes: size, linesIndexed: index.totalLines });
   }

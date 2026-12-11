@@ -1,6 +1,7 @@
 # 0010: Bundled extension host and workers
 
-- Status: Accepted (2026-12-09)
+- Status: Accepted (2026-12-09); amended by [0016](0016-workers-come-from-a-pool.md):
+  the worker entries became one, `out/pool-worker.js`
 - Scope: this repo
 
 ## Context

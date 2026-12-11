@@ -87,6 +87,7 @@
     "test:layout": "vitest run --project layout",
     "fonts:cjk-metrics": "node tools/cjk-metrics-font.mjs src/test/layout/cjk-metrics.ttf",
     "check": "npm run typecheck && eslint . --max-warnings 0 && node tools/quality/check.mjs && knip && vitest run --coverage --project unit && vitest run --project layout",
+    "bench:readme": "node tools/bench/readme-bench.mjs",
     "gen-huge": "node tools/gen-huge.mjs",
     "gen-multi": "node tools/gen-multi.mjs"
   },

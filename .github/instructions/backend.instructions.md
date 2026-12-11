@@ -19,10 +19,11 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
   reused buffer.
 - To traverse the file, go through `SparseLineIndex` for boundaries aligned
   on line starts (`domain/index/worker-plan.ts`). Do not re-scan to align.
-- Workers: `new Worker(join(__dirname, "index-worker.js" | "search-worker.js"
-  | "replace-worker.js"))` (bundled next to `extension.js`), through
-  `run-workers.ts`, which captures `error` and `exit`, terminates every
-  worker on abort and settles only once every thread is gone.
+- Workers: only through the provider's `WorkerPool` (`pool.run(jobs,
+  handler, abort)`), whose threads run `out/pool-worker.js` (bundled next
+  to `extension.js`). A run settles once every job has posted its last
+  message, after closing its files; an abort or a failure raises the run's
+  stop cell and terminates a thread that ignores it for 250 ms (ADR 0016).
 - Worker → host messages carry typed arrays as **transferables**; allocate a
   fresh buffer for the next batch.
 - Progress: the `domain/progress` gates (per mille or 80 ms) before posting
@@ -39,7 +40,8 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
 - Save: `FsOverlayWriter` writes in place (`in-place-save.ts`) when every
   edit keeps its byte length, otherwise a binary rewrite (`EditedCopy`,
   ping-pong 16 MB buffers, no decoding) into a temporary file renamed over
-  the file. Then patch the index with `patchSparseIndex` (lines added and
+  the file; where the file system clones, into a clone from the first edit
+  on (`clone-temp.ts`, ADR 0018). Then patch the index with `patchSparseIndex` (lines added and
   removed included) instead of rebuilding it.
 - **Edits name their text**: an `edit` or `editRange` carries the revision
   and the text it was made on (`EditReplies.admit`); bump the revision
