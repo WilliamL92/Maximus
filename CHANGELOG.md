@@ -20,6 +20,10 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+- **Speed up opening, searching and Replace All on very large files.**
+  Searches that find few matches and regular expressions gain the most,
+  up to twice as fast.
+
 ## [0.1.5] - 2026-12-10
 
 - **Copy, cut and paste work in the editor.** `Ctrl+C`, `Ctrl+X`,

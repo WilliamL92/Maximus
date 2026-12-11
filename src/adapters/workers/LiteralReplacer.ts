@@ -1,6 +1,6 @@
 import { readSync } from "node:fs";
-import { isWordByte, lowerAsciiInto, toLowerAscii } from "../bytes/ascii-bytes";
-import { ScanBuffer } from "../bytes/ScanBuffer";
+import { isWordByte } from "../bytes/ascii-bytes";
+import { NeedleFinder, needleFinder } from "../bytes/NeedleFinder";
 import { ReplaceProgress } from "./replace-progress";
 import { ReplaceSink } from "./ReplaceSink";
 
@@ -21,8 +21,8 @@ export class LiteralReplacer {
   private readonly needle: Uint8Array;
   /** A Buffer again: the worker receives a plain Uint8Array. */
   private readonly replacement: Buffer;
-  private readonly raw: ScanBuffer;
-  private readonly lowered: ScanBuffer;
+  private readonly finder: NeedleFinder;
+  private readonly bytes: Buffer;
   private length = 0;
   /** Where the next lookup starts. */
   private scanFrom = 0;
@@ -34,17 +34,16 @@ export class LiteralReplacer {
     private readonly sink: ReplaceSink,
     private readonly progress: ReplaceProgress,
   ) {
-    this.needle = query.caseInsensitive ? toLowerAscii(query.needle) : query.needle;
+    this.needle = query.needle;
     this.replacement = Buffer.from(query.replacement);
-    this.raw = new ScanBuffer(chunkBytes + query.needle.length + 8);
-    this.lowered = query.caseInsensitive ? new ScanBuffer(this.raw.bytes.length) : this.raw;
+    this.finder = needleFinder(query.needle, query.caseInsensitive);
+    this.bytes = Buffer.allocUnsafe(chunkBytes + query.needle.length + 8);
   }
 
   run(source: number): void {
-    const bytes = this.raw.bytes;
+    const bytes = this.bytes;
     for (let position = 0; ; ) {
       const read = readSync(source, bytes, this.length, chunkBytes, position);
-      if (this.query.caseInsensitive && read > 0) lowerAsciiInto(this.raw, this.lowered, this.length + read, this.length);
       position += read;
       this.length += read;
       const final = read === 0;
@@ -62,10 +61,10 @@ export class LiteralReplacer {
   private replaceUpTo(limit: number): void {
     const size = this.needle.length;
     if (size === 0 || limit <= this.scanFrom) return;
-    const haystack = this.lowered.bytes.subarray(0, this.length);
-    for (let found = haystack.indexOf(this.needle, this.scanFrom); found !== -1 && found < limit; ) {
+    this.finder.start(this.bytes, this.scanFrom, this.length);
+    for (let found = this.finder.next(this.scanFrom); found !== -1 && found < limit; found = this.finder.next(this.scanFrom)) {
       if (this.accepts(found)) {
-        this.sink.append(this.raw.bytes, this.copyFrom, found);
+        this.sink.append(this.bytes, this.copyFrom, found);
         this.sink.append(this.replacement, 0, this.replacement.length);
         this.progress.replacements++;
         this.copyFrom = found + size;
@@ -75,7 +74,6 @@ export class LiteralReplacer {
         this.scanFrom = found + 1;
       }
       if (this.scanFrom >= limit) break;
-      found = haystack.indexOf(this.needle, this.scanFrom);
     }
     if (this.scanFrom < limit) this.scanFrom = limit;
   }
@@ -84,7 +82,7 @@ export class LiteralReplacer {
    *  terminator is no word byte, so line ends need no special case. */
   private accepts(found: number): boolean {
     if (!this.query.wholeWord) return true;
-    const bytes = this.raw.bytes;
+    const bytes = this.bytes;
     const before = found > 0 ? bytes[found - 1] : 0;
     const afterAt = found + this.needle.length;
     const after = afterAt < this.length ? bytes[afterAt] : 0;
@@ -96,12 +94,11 @@ export class LiteralReplacer {
   private slide(): void {
     const keep = this.scanFrom > 0 ? this.scanFrom - 1 : 0;
     if (keep > this.copyFrom) {
-      this.sink.append(this.raw.bytes, this.copyFrom, keep);
+      this.sink.append(this.bytes, this.copyFrom, keep);
       this.copyFrom = keep;
     }
     if (keep === 0) return;
-    this.raw.bytes.copyWithin(0, keep, this.length);
-    if (this.query.caseInsensitive) this.lowered.bytes.copyWithin(0, keep, this.length);
+    this.bytes.copyWithin(0, keep, this.length);
     this.length -= keep;
     this.scanFrom -= keep;
     this.copyFrom -= keep;

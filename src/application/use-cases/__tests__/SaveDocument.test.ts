@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { anchorsOf } from "../../../domain/index/SparseLineIndex";
 import { eventsOf } from "../../__tests__/fakes";
 import { wiredSession } from "../../__tests__/wired-session";
 
@@ -57,13 +58,13 @@ describe("SaveDocument", () => {
 
   it("takes in a last line completed on disk, unless it is the one edited", async () => {
     const { session, file, posted, useCases } = await wiredSession(["a", "unfini"]);
-    session.index.install({ anchorLines: [0], anchorOffsets: [0], newlineCount: 1, size: 8, endsWithNewline: false });
+    session.index.install({ anchorLines: anchorsOf([0]), anchorOffsets: anchorsOf([0]), newlineCount: 1, size: 8, endsWithNewline: false });
     file.lines = ["a", "unfinished"];
     await useCases.editLine.execute({ line: 0, content: "A" }, 0);
     await useCases.save.execute();
     expect(file.lines).toEqual(["A", "unfinished"]);
     expect(eventsOf(posted, "saveStage")).toHaveLength(2);
-    session.index.install({ anchorLines: [0], anchorOffsets: [0], newlineCount: 1, size: 8, endsWithNewline: false });
+    session.index.install({ anchorLines: anchorsOf([0]), anchorOffsets: anchorsOf([0]), newlineCount: 1, size: 8, endsWithNewline: false });
     file.lines = ["A", "unfinished line"];
     await useCases.editLine.execute({ line: 1, content: "changed" }, session.rev);
     await expect(useCases.save.execute()).rejects.toThrow("changed on disk");

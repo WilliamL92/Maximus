@@ -174,7 +174,9 @@ up) scan byte ranges for line feeds and the host keeps one offset every
 `maximus.indexEveryNLines` lines. A read seeks to the nearest anchor and
 scans at most that many lines. The webview asks for the lines around its
 viewport (`requestLines`) and for the search hits on them
-(`queryHitsRange`); the hits stay on the host, 10 bytes each. Edits live in
+(`queryHitsRange`); the hits stay on the host, 10 bytes each. Search
+workers get the anchors of their range in shared memory and count line
+feeds only from the last one before a hit (ADR 0015). Edits live in
 `EditOverlay` until a save: in place when every edited line keeps its byte
 length, otherwise a binary rewrite that copies the untouched bytes into a
 temporary file renamed over the original, then the index is patched rather

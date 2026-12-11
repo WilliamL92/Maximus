@@ -1,4 +1,4 @@
-import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
+import { anchorsOf, SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { HostEvent } from "../../protocol/HostEvent";
 import { EditHistory, Settings, Translator } from "../ports/HostServices";
 import { LineReader, LineReaderFactory, ReadLineResult } from "../ports/LineReader";
@@ -26,7 +26,7 @@ export class MemoryFile implements LineReaderFactory {
 
   /** The index a scan of the file gives. */
   indexInto(index: SparseLineIndex): void {
-    index.install({ anchorLines: [0], anchorOffsets: [0], newlineCount: this.lines.length, size: this.size, endsWithNewline: true });
+    index.install({ anchorLines: anchorsOf([0]), anchorOffsets: anchorsOf([0]), newlineCount: this.lines.length, size: this.size, endsWithNewline: true });
   }
 
   async open(): Promise<LineReader> {

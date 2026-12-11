@@ -8,8 +8,8 @@ const text = fixedLines(100);
 describe("mergeAnchors", () => {
   it("keeps one anchor every step lines of each share", () => {
     const index = indexOf(text, 16, 5 * 40 + 2);
-    expect(index.anchorLines).toEqual([0, 16, 32, 56, 72, 88]);
-    expect(index.anchorOffsets).toEqual([0, 80, 160, 280, 360, 440]);
+    expect(Array.from(index.anchorLines)).toEqual([0, 16, 32, 56, 72, 88]);
+    expect(Array.from(index.anchorOffsets)).toEqual([0, 80, 160, 280, 360, 440]);
     expect([index.totalLines, index.totalBytes, index.eofOffset, index.hasTrailingLine]).toEqual([100, 500, 500, false]);
   });
 
@@ -20,7 +20,7 @@ describe("mergeAnchors", () => {
 
   it("puts no anchor on a line feed that ends the file", () => {
     const index = indexOf(fixedLines(16), 16);
-    expect(index.anchorLines).toEqual([0]);
+    expect(Array.from(index.anchorLines)).toEqual([0]);
     expect(index.totalLines).toBe(16);
   });
 });
@@ -50,7 +50,7 @@ describe("SparseLineIndex", () => {
     const fresh = indexOf(text, 16);
     const generation = fresh.generation;
     fresh.reset();
-    expect([fresh.anchorLines, fresh.anchorOffsets]).toEqual([[0], [0]]);
+    expect([Array.from(fresh.anchorLines), Array.from(fresh.anchorOffsets)]).toEqual([[0], [0]]);
     expect([fresh.totalLines, fresh.totalBytes, fresh.eofOffset, fresh.hasTrailingLine]).toEqual([0, 0, 0, false]);
     expect(fresh.generation).toBe(generation + 1);
   });

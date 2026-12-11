@@ -1,6 +1,7 @@
 import { readSync } from "node:fs";
 import { MaximusError } from "../../domain/errors/MaximusError";
-import { expandReplacement } from "../../domain/search/replace-line";
+import { compileReplacement } from "../../domain/search/replace-line";
+import { pieceEnd } from "../bytes/line-pieces";
 import { ReplaceProgress } from "./replace-progress";
 import { ReplaceSink } from "./ReplaceSink";
 
@@ -14,7 +15,7 @@ const maxLineBytes = 1 << 28;
  *  are copied byte for byte: CRLF and bytes that are not UTF-8 survive. */
 export class RegexReplacer {
   private buffer = Buffer.allocUnsafe(chunkBytes + (1 << 16));
-  private readonly replacer: (...args: unknown[]) => string;
+  private readonly fill: (match: RegExpExecArray) => string;
 
   constructor(
     private readonly pattern: RegExp,
@@ -22,10 +23,7 @@ export class RegexReplacer {
     private readonly sink: ReplaceSink,
     private readonly progress: ReplaceProgress,
   ) {
-    this.replacer = (...args: unknown[]) => {
-      progress.replacements++;
-      return expandReplacement(template, args);
-    };
+    this.fill = compileReplacement(template);
   }
 
   run(source: number): void {
@@ -60,16 +58,27 @@ export class RegexReplacer {
   /** buffer [0, end): whole lines, and at the end of the file a last line
    *  without a terminator. */
   private replaceLines(end: number): void {
-    const buffer = this.buffer;
-    const text = buffer.toString("utf8", 0, end);
-    // One UTF-16 unit per byte: string offsets are byte offsets.
-    const direct = text.length === end;
-    let textAt = 0;
-    let byteAt = 0;
     let pendingFrom = 0;
+    for (let from = 0; from < end; ) {
+      const to = pieceEnd(this.buffer, from, end);
+      pendingFrom = this.replacePiece(from, to, pendingFrom);
+      from = to;
+    }
+    this.sink.append(this.buffer, pendingFrom, end);
+  }
+
+  /** Returns where the bytes not yet handed to the sink start. */
+  private replacePiece(from: number, to: number, pendingFrom: number): number {
+    const buffer = this.buffer;
+    const text = buffer.toString("utf8", from, to);
+    // One UTF-16 unit per byte: string offsets are byte offsets.
+    const direct = text.length === to - from;
+    let textAt = 0;
+    let byteAt = from;
+    let pending = pendingFrom;
     while (textAt < text.length) {
       const textFeed = text.indexOf("\n", textAt);
-      const byteFeed = textFeed === -1 ? end : direct ? textFeed : feedByte(buffer, byteAt, end);
+      const byteFeed = textFeed === -1 ? to : direct ? from + textFeed : feedByte(buffer, byteAt, to);
       let textEnd = textFeed === -1 ? text.length : textFeed;
       let byteEnd = byteFeed;
       if (textFeed !== -1 && textEnd > textAt && text.charCodeAt(textEnd - 1) === 0x0d) {
@@ -78,24 +87,35 @@ export class RegexReplacer {
       }
       const replaced = this.replaceLine(text.slice(textAt, textEnd));
       if (replaced !== null) {
-        this.sink.append(buffer, pendingFrom, byteAt);
+        this.sink.append(buffer, pending, byteAt);
         this.sink.appendText(replaced);
         // Its terminator follows, as it was.
-        pendingFrom = byteEnd;
+        pending = byteEnd;
       }
       if (textFeed === -1) break;
       textAt = textFeed + 1;
       byteAt = byteFeed + 1;
     }
-    this.sink.append(buffer, pendingFrom, end);
+    return pending;
   }
 
-  /** The new text of a line, or null when nothing in it matches. */
+  /** The new text of a line, or null when nothing in it matches: its bytes
+   *  are then kept as they are. Matches go as String#replace takes them,
+   *  an empty one stepping one unit on. */
   private replaceLine(line: string): string | null {
-    this.pattern.lastIndex = 0;
-    if (!this.pattern.test(line)) return null;
-    this.pattern.lastIndex = 0;
-    return line.replace(this.pattern, this.replacer);
+    const pattern = this.pattern;
+    pattern.lastIndex = 0;
+    let match = pattern.exec(line);
+    if (match === null) return null;
+    let text = "";
+    let copied = 0;
+    for (; match !== null; match = pattern.exec(line)) {
+      text += line.slice(copied, match.index) + this.fill(match);
+      copied = match.index + match[0].length;
+      this.progress.replacements++;
+      if (match[0].length === 0) pattern.lastIndex++;
+    }
+    return text + line.slice(copied);
   }
 }
 

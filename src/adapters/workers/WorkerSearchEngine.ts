@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { SearchEngine, SearchListener } from "../../application/ports/SearchEngine";
 import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
+import { lineMarksWithin } from "../../domain/index/line-marks";
 import { LineRange, splitByAnchors, workerCount } from "../../domain/index/worker-plan";
 import { SegmentProgress } from "../../domain/progress/SegmentProgress";
 import { defaultMaxHits } from "../../domain/search/hit-limit";
@@ -15,14 +16,15 @@ import { SearchJob, SearchWorkerMessage } from "./worker-jobs";
 
 type Query = SearchQuery & { workers: number; maxHits?: number };
 
-function jobsFor(path: string, query: Query, ranges: LineRange[]): SearchJob[] {
+function jobsFor(file: { path: string; index: SparseLineIndex }, query: Query, ranges: LineRange[]): SearchJob[] {
   const regex = query.isRegex ? workerRegex(query) : undefined;
   const needle = Buffer.from(query.query, "utf8");
   return ranges.map(({ startByte, endByte, startLine, endLine }, workerId) => ({
-    filePath: path,
+    filePath: file.path,
     startByte,
     endByte,
     startLine,
+    marks: lineMarksWithin(file.index, { startByte, endByte }),
     workerId,
     needle,
     caseInsensitive: !query.caseSensitive,
@@ -53,7 +55,7 @@ export class WorkerSearchEngine implements SearchEngine {
     if (abort.aborted) throw new AbortError();
     const maxHits = typeof query.maxHits === "number" && query.maxHits >= 1 ? Math.floor(query.maxHits) : defaultMaxHits(totalmem());
     const ranges = splitByAnchors(file.index, total, workerCount(total, query.workers, Math.max(1, availableParallelism())));
-    const jobs = jobsFor(file.path, query, ranges);
+    const jobs = jobsFor(file, query, ranges);
     const progress = new SegmentProgress(
       ranges.map((range) => range.endByte - range.startByte),
       total,

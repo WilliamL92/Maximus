@@ -1,3 +1,4 @@
+import { LineMarks } from "../../domain/index/line-marks";
 import { TempAttrs } from "../fs/temp-attrs";
 
 /* What the main thread hands each worker, and what comes back. */
@@ -15,6 +16,8 @@ export interface IndexJob extends ByteSegment {
 
 export interface SearchJob extends ByteSegment {
   startLine: number;
+  /** The index anchors of the segment, the first one at its start. */
+  marks: LineMarks;
   needle: Uint8Array;
   caseInsensitive: boolean;
   wholeWord: boolean;

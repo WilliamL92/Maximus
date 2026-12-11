@@ -1,4 +1,4 @@
-import { lineFeedWord } from "./newline-scan";
+import { feedLanes, feedsIn } from "./newline-scan";
 import { ScanBuffer } from "./ScanBuffer";
 
 const lineFeed = 0x0a;
@@ -15,34 +15,37 @@ export class AnchorScanner {
     this.untilAnchor = step;
   }
 
-  /** Scans [from, to) of `buffer`, whose byte 0 is at `base` in the file. */
+  /** Scans [from, to) of `buffer`, whose byte 0 is at `base` in the file,
+   *  in one pass: only a word holding an anchor is read byte by byte. */
   scan(buffer: ScanBuffer, from: number, to: number, base: number): void {
     const wordStart = Math.min(to, (from + 3) & ~3);
     const wordEnd = Math.max(wordStart, to & ~3);
     this.scanBytes(buffer.bytes, from, wordStart, base);
-    this.scanWords(buffer, wordStart, wordEnd, base);
+    for (let w = wordStart >>> 2; w < wordEnd >>> 2; w++) {
+      w = this.skipWords(buffer.words, w, wordEnd >>> 2);
+      if (w < wordEnd >>> 2) this.scanBytes(buffer.bytes, w << 2, (w + 1) << 2, base);
+    }
     this.scanBytes(buffer.bytes, wordEnd, to, base);
   }
 
-  /** Whole words: a word without a line feed costs one test. */
-  private scanWords(buffer: ScanBuffer, from: number, to: number, base: number): void {
-    const { bytes, words } = buffer;
-    const { anchors, step } = this;
+  /** The first word of [from, end) holding the next anchor's line feed, or
+   *  `end`, the feeds before it counted. A loop of its own: V8 compiles it
+   *  half as fast with the byte walk inside. */
+  private skipWords(words: Uint32Array, from: number, end: number): number {
     let count = this.count;
     let until = this.untilAnchor;
-    for (let i = from; i < to; i += 4) {
-      const x = words[i >>> 2] ^ lineFeedWord;
-      if (((x - 0x01010101) & ~x & 0x80808080) === 0) continue;
-      for (let k = i; k < i + 4; k++) {
-        if (bytes[k] !== lineFeed) continue;
-        count++;
-        if (--until !== 0) continue;
-        anchors.push(base + k + 1);
-        until = step;
-      }
+    let w = from;
+    for (; w < end; w++) {
+      const lanes = feedLanes(words[w]);
+      if (lanes === 0) continue;
+      const feeds = feedsIn(lanes);
+      if (feeds >= until) break;
+      count += feeds;
+      until -= feeds;
     }
     this.count = count;
     this.untilAnchor = until;
+    return w;
   }
 
   private scanBytes(bytes: Buffer, from: number, to: number, base: number): void {

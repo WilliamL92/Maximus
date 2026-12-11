@@ -1,7 +1,19 @@
 import { ScanBuffer } from "./ScanBuffer";
 
 const lineFeed = 0x0a;
-export const lineFeedWord = 0x0a0a0a0a;
+const lineFeedWord = 0x0a0a0a0a;
+
+/** Bit 7 of a lane set exactly where `word` holds a line feed: no carry
+ *  crosses lanes, so a lane never reports its neighbour's byte. */
+export function feedLanes(word: number): number {
+  const x = word ^ lineFeedWord;
+  return ~(((x & 0x7f7f7f7f) + 0x7f7f7f7f) | x | 0x7f7f7f7f);
+}
+
+/** The line feeds `feedLanes` marked: a popcount of four bits. */
+export function feedsIn(lanes: number): number {
+  return Math.imul(lanes >>> 7, 0x01010101) >>> 24;
+}
 
 /** Line feeds in [from, to), four bytes per step with int32 arithmetic
  *  (V8 has no SIMD): about three times a byte loop, and unlike `indexOf`
@@ -18,11 +30,8 @@ export function countNewlines(buffer: ScanBuffer, from: number, to: number): num
   const words = buffer.words;
   const wordEnd = to >>> 2;
   for (let w = i >>> 2; w < wordEnd; w++) {
-    const x = words[w] ^ lineFeedWord;
-    // Bit 7 of a lane is set exactly when that byte of x is zero, so when
-    // the source byte is a line feed: no carry crosses lanes.
-    const zeros = ~(((x & 0x7f7f7f7f) + 0x7f7f7f7f) | x | 0x7f7f7f7f);
-    if (zeros !== 0) count += Math.imul(zeros >>> 7, 0x01010101) >>> 24;
+    const lanes = feedLanes(words[w]);
+    if (lanes !== 0) count += feedsIn(lanes);
   }
   for (i = wordEnd << 2; i < to; i++) if (bytes[i] === lineFeed) count++;
   return count;

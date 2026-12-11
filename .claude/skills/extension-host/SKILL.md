@@ -45,9 +45,12 @@ language highlight.js should use (`detect-language.ts`) and the revision.
 `totalLines` counts a last line without a final line feed
 (`hasTrailingLine`). `anchorOf(line)` gives the anchor and the lines to skip
 from it. Each index worker counts the line feeds of its share four bytes at
-a time (`newline-scan.ts`) and returns one anchor every `step` lines;
-`mergeAnchors` joins the shares. Workers open and close the file
-synchronously (see *Workers* in the `performance` skill).
+a time and reads byte by byte only the word that holds the next anchor
+(`AnchorScanner`, `newline-scan.ts`); it returns one anchor every
+`step` lines and `mergeAnchors` joins the shares. The anchors live in
+`Float64Array`s over a `SharedArrayBuffer`, never changed once installed
+(ADR 0015). Workers open and close the file synchronously (see *Workers* in
+the `performance` skill).
 
 ## Virtual lines and the overlay
 
@@ -93,6 +96,14 @@ The webview never receives all hits: it asks `queryHitsRange` for the lines
 it shows (at most 50,000 hits a query) and `queryHitNav` (`first`, `last`,
 `next`, `prev`, `index`) to move between them. A search runs on the file on
 disk, not on unsaved edits.
+
+Each search worker receives the index anchors of its range
+(`lineMarksWithin`, views of shared memory) and numbers its hits from the
+last anchor before them (`LineCursor`). A literal is found by memmem, or
+with ASCII letters folded by a regular expression over a Latin-1 view of the
+bytes (`NeedleFinder`); a regex runs on 32 KB of decoded lines at a time,
+first over the whole piece when it cannot cross a line end (`isLineBound`,
+`RegexLines`), line by line where most lines match.
 
 `FindNext` answers Ctrl+D past the lines the webview holds (`findNext`,
 `cancelFindNext`, answered by `nextMatch`): `WorkerMatchFinder` runs the
@@ -144,7 +155,8 @@ file cannot be read back empties the index and tells the user to reopen it.
 both message kinds) and refuses while edits are unsaved. Then the replace
 worker reads the file and writes a temporary file: a literal on raw bytes
 (`LiteralReplacer`, unmatched bytes copied as they are), a regex line by
-line as `String#replace` would (`RegexReplacer`, a line over 256 MB is
+line as `String#replace` would (`RegexReplacer`, decoded 32 KB at a time,
+its template read once by `compileReplacement`; a line over 256 MB is
 refused). The worker finds the new file's anchors as it writes, so the
 index is installed without a scan. Nothing matched: the file is not touched.
 The webview locks editing from the first progress message.

@@ -3,8 +3,8 @@
 Why the code is the way it is. One file per decision, numbered, never
 rewritten: when a decision changes, a new ADR supersedes it and both link to
 each other. Numbers 0001 to 0008 and 0013 are the decisions of the
-prepaChess engineering standard, with the same numbers; 0009 to 0012 and
-0014 are this repo's own.
+prepaChess engineering standard, with the same numbers; 0009 to 0012, 0014
+and 0015 are this repo's own.
 
 | # | Decision | Status |
 |---|----------|--------|
@@ -22,6 +22,7 @@ prepaChess engineering standard, with the same numbers; 0009 to 0012 and
 | [0012](0012-six-languages-through-vscode-l10n.md) | Six languages through vscode.l10n | Accepted 2026-12-09 |
 | [0013](0013-text-fits-in-every-language.md) | Text fits in every language | Accepted 2026-12-09 |
 | [0014](0014-edits-and-saves-that-never-land-on-the-wrong-text.md) | Edits and saves that never land on the wrong text | Accepted 2026-12-10 |
+| [0015](0015-search-workers-number-lines-from-shared-anchors.md) | Search workers number lines from shared index anchors | Accepted 2026-12-11 |
 
 ## Writing one
 

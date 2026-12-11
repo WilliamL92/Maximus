@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SparseLineIndex } from "../SparseLineIndex";
+import { anchorsOf, SparseLineIndex } from "../SparseLineIndex";
 import { splitByAnchors, splitBytes, workerCount } from "../worker-plan";
 
 const mb = 1024 * 1024;
@@ -46,8 +46,8 @@ describe("splitBytes", () => {
 describe("splitByAnchors", () => {
   function anchored(lines: number[], offsets: number[]): SparseLineIndex {
     const index = new SparseLineIndex(16);
-    index.anchorLines = lines;
-    index.anchorOffsets = offsets;
+    index.anchorLines = anchorsOf(lines);
+    index.anchorOffsets = anchorsOf(offsets);
     return index;
   }
   const index = anchored([0, 16, 32, 48, 64], [0, 100, 200, 300, 400]);

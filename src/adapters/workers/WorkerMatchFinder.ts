@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { FoundMatch, LiteralSearch, MatchFinder, TextPoint } from "../../application/ports/MatchFinder";
 import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
+import { lineMarksWithin } from "../../domain/index/line-marks";
 import { LineRange, splitByAnchors, workerCount } from "../../domain/index/worker-plan";
 import { runWorkers, WorkerControl } from "./run-workers";
 import { SearchJob, SearchWorkerMessage } from "./worker-jobs";
@@ -35,13 +36,14 @@ function stagesOf(index: SparseLineIndex, first: number, end: number, workers: n
   return [splitByAnchors(index, middle, 1, first), splitByAnchors(index, end, workerCount(end - middle, workers, cores), cut)];
 }
 
-function jobsFor(path: string, search: Search, ranges: readonly LineRange[], from: TextPoint): SearchJob[] {
+function jobsFor(file: { path: string; index: SparseLineIndex }, search: Search, ranges: readonly LineRange[], from: TextPoint): SearchJob[] {
   const needle = Buffer.from(search.query, "utf8");
   return ranges.map(({ startByte, endByte, startLine, endLine }, workerId) => ({
-    filePath: path,
+    filePath: file.path,
     startByte,
     endByte,
     startLine,
+    marks: lineMarksWithin(file.index, { startByte, endByte }),
     workerId,
     needle,
     caseInsensitive: !search.caseSensitive,
@@ -107,7 +109,7 @@ export class WorkerMatchFinder implements MatchFinder {
     for (const ranges of stagesOf(index, first, end, search.workers)) {
       if (abort.aborted) throw new AbortError();
       const earliest = new EarliestHit(ranges.length);
-      const jobs = jobsFor(file.path, search, ranges, span.from);
+      const jobs = jobsFor(file, search, ranges, span.from);
       await runWorkers<SearchJob, SearchWorkerMessage>(this.script, jobs, (message, i, control) => earliest.onMessage(message, i, control), abort);
       const { found } = earliest;
       if (found) return !span.until || isBefore(found, span.until) ? found : null;

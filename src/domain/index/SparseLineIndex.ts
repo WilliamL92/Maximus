@@ -14,10 +14,22 @@ export interface LineHint {
   offset: number;
 }
 
+/** Anchors sit in shared memory: a search hands its workers a view of
+ *  them, never a copy, whatever the size of the file. */
+export function newAnchors(length: number): Float64Array {
+  return new Float64Array(new SharedArrayBuffer(length * Float64Array.BYTES_PER_ELEMENT));
+}
+
+export function anchorsOf(values: readonly number[]): Float64Array {
+  const anchors = newAnchors(values.length);
+  anchors.set(values);
+  return anchors;
+}
+
 /** A complete scan of the file. */
 export interface IndexScan {
-  anchorLines: number[];
-  anchorOffsets: number[];
+  anchorLines: Float64Array;
+  anchorOffsets: Float64Array;
   newlineCount: number;
   size: number;
   endsWithNewline: boolean;
@@ -30,8 +42,8 @@ export interface IndexScan {
  *  arrays are parallel, strictly increasing and start with (0, 0); each
  *  offset is the first byte of its line. */
 export class SparseLineIndex {
-  anchorLines: number[] = [0];
-  anchorOffsets: number[] = [0];
+  anchorLines = anchorsOf([0]);
+  anchorOffsets = anchorsOf([0]);
   totalLines = 0;
   totalBytes = 0;
   eofOffset = 0;
@@ -46,7 +58,7 @@ export class SparseLineIndex {
   }
 
   reset(): void {
-    this.install({ anchorLines: [0], anchorOffsets: [0], newlineCount: 0, size: 0, endsWithNewline: false });
+    this.install({ anchorLines: anchorsOf([0]), anchorOffsets: anchorsOf([0]), newlineCount: 0, size: 0, endsWithNewline: false });
   }
 
   install(scan: IndexScan): void {
@@ -82,7 +94,7 @@ export class SparseLineIndex {
   }
 }
 
-function lastAtOrBefore(sorted: readonly number[], value: number): number {
+function lastAtOrBefore(sorted: Float64Array, value: number): number {
   let low = 0;
   let high = sorted.length - 1;
   while (low < high) {

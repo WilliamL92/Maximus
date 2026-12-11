@@ -13,8 +13,8 @@ describe("patchSparseIndex", () => {
     const index = indexOf(text, 16);
     const edited = splice(100, 100, "new1\nnew2\n");
     expect(patchSparseIndex(index, [{ start: 100, end: 100, deltaBytes: 10, deltaLines: 2 }], edited.length, true)).toBe(true);
-    expect(index.anchorLines.slice(0, 4)).toEqual([0, 16, 34, 50]);
-    expect(index.anchorOffsets.slice(0, 4)).toEqual([0, 80, 170, 250]);
+    expect(Array.from(index.anchorLines.slice(0, 4))).toEqual([0, 16, 34, 50]);
+    expect(Array.from(index.anchorOffsets.slice(0, 4))).toEqual([0, 80, 170, 250]);
     expect([index.totalLines, index.eofOffset]).toEqual([202, 1010]);
     expect(anchorsHold(index, edited)).toBe(true);
   });
@@ -24,13 +24,13 @@ describe("patchSparseIndex", () => {
     const edited = splice(160, 168, "X\n");
     const shifts = [{ start: 160, end: 168, deltaBytes: -6, deltaLines: 0 }];
     expect(patchSparseIndex(index, shifts, edited.length, true)).toBe(true);
-    expect(index.anchorLines.slice(1, 4)).toEqual([16, 32, 48]);
-    expect(index.anchorOffsets.slice(1, 4)).toEqual([80, 160, 234]);
+    expect(Array.from(index.anchorLines.slice(1, 4))).toEqual([16, 32, 48]);
+    expect(Array.from(index.anchorOffsets.slice(1, 4))).toEqual([80, 160, 234]);
     expect(anchorsHold(index, edited)).toBe(true);
     const again = indexOf(text, 16);
     const across = splice(158, 163, "ab\ncd");
     expect(patchSparseIndex(again, [{ start: 158, end: 163, deltaBytes: 0, deltaLines: 0 }], across.length, true)).toBe(true);
-    expect(again.anchorLines.slice(0, 3)).toEqual([0, 16, 48]);
+    expect(Array.from(again.anchorLines.slice(0, 3))).toEqual([0, 16, 48]);
     expect(anchorsHold(again, across)).toBe(true);
   });
 
@@ -38,7 +38,7 @@ describe("patchSparseIndex", () => {
     const index = indexOf(text, 16);
     const edited = splice(80, 160, "");
     expect(patchSparseIndex(index, [{ start: 80, end: 160, deltaBytes: -80, deltaLines: -16 }], edited.length, true)).toBe(true);
-    expect(index.anchorLines.slice(0, 4)).toEqual([0, 16, 32, 48]);
+    expect(Array.from(index.anchorLines.slice(0, 4))).toEqual([0, 16, 32, 48]);
     expect(index.totalLines).toBe(184);
     expect(anchorsHold(index, edited)).toBe(true);
   });

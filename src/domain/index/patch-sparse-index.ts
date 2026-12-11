@@ -1,4 +1,4 @@
-import { SparseLineIndex } from "./SparseLineIndex";
+import { newAnchors, SparseLineIndex } from "./SparseLineIndex";
 
 /** One replaced byte range of a rewrite; [start, end) is in the file as it
  *  was before. A zero width range is an insertion. */
@@ -16,15 +16,17 @@ export interface IndexShift {
 const maxGapFactor = 8;
 
 interface Anchors {
-  lines: number[];
-  offsets: number[];
+  lines: Float64Array;
+  offsets: Float64Array;
 }
 
 /** Each anchor moved and renumbered by the shifts wholly before it. One
- *  strictly inside a replaced range is dropped; one at its start stays,
- *  since what is written there begins a line. */
+ *  strictly inside a replaced range is dropped (the old count bounds the
+ *  new one); one at its start stays: what is written there begins a line. */
 function shiftedAnchors(index: SparseLineIndex, shifts: readonly IndexShift[], newSize: number): Anchors | null {
-  const anchors: Anchors = { lines: [0], offsets: [0] };
+  const lines = newAnchors(index.anchorLines.length);
+  const offsets = newAnchors(index.anchorLines.length);
+  let count = 1;
   const maxGap = index.step * maxGapFactor;
   let next = 0;
   let bytes = 0;
@@ -39,15 +41,14 @@ function shiftedAnchors(index: SparseLineIndex, shifts: readonly IndexShift[], n
     if (next < shifts.length && shifts[next].start < offset) continue;
     const line = index.anchorLines[k] + lineDelta;
     const moved = offset + bytes;
-    const last = anchors.lines.length - 1;
     // Nothing starts at the end of the file, and an anchor at the end of a
     // deleted range collapses onto the one at its start.
-    if (moved >= newSize || line <= anchors.lines[last] || moved <= anchors.offsets[last]) continue;
-    if (line - anchors.lines[last] > maxGap) return null;
-    anchors.lines.push(line);
-    anchors.offsets.push(moved);
+    if (moved >= newSize || line <= lines[count - 1] || moved <= offsets[count - 1]) continue;
+    if (line - lines[count - 1] > maxGap) return null;
+    lines[count] = line;
+    offsets[count++] = moved;
   }
-  return anchors;
+  return { lines: lines.subarray(0, count), offsets: offsets.subarray(0, count) };
 }
 
 /** Updates the index after a rewrite without reading the file, in
