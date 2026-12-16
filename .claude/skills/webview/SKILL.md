@@ -28,6 +28,7 @@ src/webview/
 │                 Keyboard, NavigationKeys; LineLoader and
 │                 HitLoader ask the host; Renderer draws a frame;
 │                 DocumentEvents and host-events route what the host posts;
+│                 FileProgress (the bar under the toolbar);
 │                 LineHighlighter; ports/ (HostPort, Scheduler, Viewport and
 │                 one view port per bar)
 ├─ adapters/      VsCodeHost (acquireVsCodeApi), BrowserScheduler (timers,
@@ -87,6 +88,10 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   edit whose end lines are not loaded waits for its answer, keys swallowed
   meanwhile (`rangeReplyWanted`).
 - **Search field**: searches after a 250 ms pause in typing, at once on Enter.
+- **Progress bars** show what the host sends, at each 0.1 %, without
+  animation (ADR 0020). `FileProgress` drives the bar under the toolbar
+  for the index and the save: "Done" stays 0.6 s; a save shows the bar only
+  once it lasts 0.3 s, so a quick save never moves the text.
 - **Highlighting** is per line (`LineHighlighter`), never the whole file; a
   language highlight.js lacks falls back to escaped text.
 - **Caret and selection** (`Caret`): a head and an anchor, two positions

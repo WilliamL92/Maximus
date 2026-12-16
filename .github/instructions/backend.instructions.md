@@ -26,8 +26,8 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
   stop cell and terminates a thread that ignores it for 250 ms (ADR 0016).
 - Worker → host messages carry typed arrays as **transferables**; allocate a
   fresh buffer for the next batch.
-- Progress: the `domain/progress` gates (per mille or 80 ms) before posting
-  to the webview; workers may report every chunk.
+- Progress: a new per mille (`PermilleGate`) before posting to the
+  webview, never a timer; workers may report every chunk (ADR 0020).
 - No JS regex over large volumes on the main thread: it runs in the search
   worker (`adapters/workers/RegexScanner.ts`).
 - `Buffer.indexOf(needle)` over any byte-by-byte JS loop.

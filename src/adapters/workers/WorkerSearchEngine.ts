@@ -65,7 +65,7 @@ export class WorkerSearchEngine implements SearchEngine {
           found[i] = message.found;
           listener.onCount(sum);
           progress.update(i, message.bytesProcessed);
-          if (progress.due(Date.now())) listener.onProgress(progress.bytesDone(), total);
+          listener.onProgress(progress.bytesDone(), total);
         } else if (message.type === "done") {
           if (message.blocks) blocks.set(message.blocks, firsts[i]);
           progress.complete(i);

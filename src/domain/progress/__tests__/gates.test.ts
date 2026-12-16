@@ -4,15 +4,10 @@ import { PermilleGate } from "../PermilleGate";
 import { SegmentProgress } from "../SegmentProgress";
 
 describe("PermilleGate", () => {
-  it("passes a new per mille, a new detail, and completion", () => {
+  it("passes each new per mille once, and completion always", () => {
     const gate = new PermilleGate();
-    expect(gate.pass(0, 1000)).toBe(true);
-    expect(gate.pass(0, 1000)).toBe(false);
-    expect(gate.pass(1, 1000)).toBe(true);
-    expect(gate.pass(1, 1000, 5)).toBe(true);
-    expect(gate.pass(1, 1000, 5)).toBe(false);
-    expect(gate.pass(1000, 1000)).toBe(true);
-    expect(gate.pass(1000, 1000)).toBe(true);
+    expect([0, 0, 999, 1000, 1999, 2000].map((done) => gate.pass(done, 1_000_000))).toEqual([true, false, false, true, false, true]);
+    expect([999_999, 1_000_000, 1_000_000].map((done) => gate.pass(done, 1_000_000))).toEqual([true, true, true]);
   });
 
   it("treats an empty total as zero per mille", () => {
@@ -39,11 +34,5 @@ describe("SegmentProgress", () => {
     expect(progress.bytesDone()).toBe(10);
     progress.complete(1);
     expect(progress.bytesDone()).toBe(30);
-  });
-
-  it("is due at most every 80 ms", () => {
-    const progress = new SegmentProgress([1], 1);
-    expect(progress.due(500)).toBe(true);
-    expect(progress.due(550)).toBe(false);
   });
 });

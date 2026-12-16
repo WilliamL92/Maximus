@@ -23,7 +23,8 @@ the product** (ADR 0009):
    (`HitCounts`); the webview asks `queryHitsRange` for its visible lines
    only, read again from those blocks (ADR 0019).
 4. **Transferable typed arrays** between workers and the host.
-5. **Throttled progress**: per mille or 80 ms.
+5. **Progress at each 0.1 %**: a bar moves on a new per mille, never on a
+   timer (ADR 0020).
 6. **Saves touch what changed**: in place when byte lengths hold, otherwise a
    binary rewrite (16 MB ping-pong buffers, no decoding) into a temporary
    file renamed over the original, a clone rewritten from the first edit

@@ -16,8 +16,6 @@ import { WorkerPool } from "./WorkerPool";
 
 type Done = Extract<ReplaceWorkerMessage, { type: "done" }>;
 
-const reportIntervalMs = 80;
-
 function workerError(message: Extract<ReplaceWorkerMessage, { type: "error" }>): Error {
   if (message.maximusCode) return new MaximusError(message.maximusCode as MaximusErrorCode, message.message);
   return Object.assign(new Error(message.message), message.code ? { code: message.code } : {});
@@ -74,12 +72,8 @@ export class WorkerReplaceEngine implements ReplaceEngine {
   /** Runs the job; settles once its files are closed. */
   private async run(job: ReplaceJob, totalBytes: number, hooks: ReplaceHooks): Promise<Done> {
     const result: { done?: Done } = {};
-    let lastReport = 0;
     await this.pool.run<ReplaceWorkerMessage>([job], (message, _index, control) => {
       if (message.type === "progress") {
-        const now = Date.now();
-        if (now - lastReport <= reportIntervalMs) return;
-        lastReport = now;
         hooks.onProgress?.(Math.min(totalBytes, message.bytesProcessed), totalBytes, message.replacements);
       } else if (message.type === "done") {
         result.done = message;

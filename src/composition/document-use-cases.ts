@@ -51,7 +51,7 @@ export function buildUseCases(context: EditorContext, ports: HostPorts): Documen
     findNext: new FindNext(context, ports.matchFinder, tools.lines),
     copyText: new CopyText(session, { clipboard: ports.clipboard, mark: ports.cutMark }),
     replaceAll: new ReplaceAll(context, { engine: ports.replaceEngine, confirmation: ports.confirmation }, files),
-    save: new SaveDocument(context, { writer: ports.overlayWriter, probe, files, replies }),
+    save: new SaveDocument(context, { writer: ports.overlayWriter, probe, files }),
     keep: new KeepDocument(context, { backups, saveCommand, probe, files, replies }),
   };
 }

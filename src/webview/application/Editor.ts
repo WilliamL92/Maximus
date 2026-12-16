@@ -3,6 +3,7 @@ import { WebviewText } from "../../protocol/webview-text";
 import { CaretController } from "./CaretController";
 import { ClipboardController } from "./ClipboardController";
 import { DocumentEvents } from "./DocumentEvents";
+import { FileProgress } from "./FileProgress";
 import { DragController } from "./DragController";
 import { EditController } from "./EditController";
 import { EditSender } from "./EditSender";
@@ -75,7 +76,8 @@ export class Editor {
     const scroll = new ScrollController(context, renderer);
     const caret = new CaretController(context, renderer, scroll);
     const reload = new ViewReload(context, { lines: ports.lines, scroll, lineLoader });
-    const save = new SaveController(context, { status: ports.status, renderer, reload, caret });
+    const progress = new FileProgress(context, ports.progress);
+    const save = new SaveController(context, { status: ports.status, progress, renderer, reload, caret });
     const search = new SearchController(context, ports.search, renderer);
     const sender = new EditSender(context, { save, scroll, reload });
     const multi = new MultiCaretEdit(context, { sender, lineLoader, renderer });
@@ -87,7 +89,7 @@ export class Editor {
     const replace = new ReplaceController(context, { ...replaceParts, search, save, renderer, reload, caret });
     const navigation = new NavigationKeys(context, caret, edit, scroll);
     const results = new SearchResults(context, { view: ports.search, search, hitLoader, renderer, scroll });
-    const documentParts = { lines: ports.lines, progress: ports.progress, status: ports.status, caret, reload };
+    const documentParts = { lines: ports.lines, progress, status: ports.status, caret, reload };
     const document = new DocumentEvents(context, { ...documentParts, highlighter: setup.highlighter, renderer, scroll, search, replace });
     this.scroll = scroll;
     this.caret = caret;

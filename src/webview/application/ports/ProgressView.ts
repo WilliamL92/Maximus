@@ -1,4 +1,4 @@
-/** The indexing progress bar under the toolbar. */
+/** The progress bar under the toolbar: indexing and saving. */
 export interface ProgressView {
   show(): void;
   hide(): void;

@@ -75,7 +75,8 @@ Strict TypeScript: no `any`, no non-null `!`, no `@ts-ignore`, no
   cross threads as transferables. Jobs open and close the file
   synchronously, stop at their next read when the run's stop cell is
   raised, and reuse their thread's buffers (ADR 0016).
-- Progress is throttled per mille or to 80 ms, never one message per chunk.
+- A progress bar moves on a new per mille, never on a timer, never one
+  message per chunk (ADR 0020).
 - Save in place when byte lengths hold; otherwise a binary rewrite with a
   ping-pong 16 MB copy, on a clone from the first edit on where the file
   system clones (ADR 0018); patch the index instead of rebuilding it, lines

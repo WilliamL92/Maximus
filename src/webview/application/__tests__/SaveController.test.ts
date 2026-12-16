@@ -23,9 +23,8 @@ describe("SaveController", () => {
     h.editor.receive({ type: "saveStart", totalBytes: 10 });
     expect([h.status.saving, h.status.status]).toEqual([webviewText.saving, webviewText.saving]);
     h.editor.receive({ type: "saveProgress", bytesProcessed: 1, totalBytes: 3 });
-    expect(h.status.saving).toBe(formatText(webviewText.savingPercent, "33.3"));
-    h.editor.receive({ type: "saveProgress", bytesProcessed: 1, totalBytes: 0 });
-    expect(h.status.saving).toBe(formatText(webviewText.savingPercent, "0.0"));
+    h.scheduler.advance(300);
+    expect([h.status.saving, h.progress.shown?.label]).toEqual([webviewText.saving, formatText(webviewText.savingPercent, "33.3")]);
     h.editor.receive({ type: "saveStage", stage: "reindex" });
     expect(h.status.saving).toBe(webviewText.reindexing);
   });

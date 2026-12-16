@@ -71,8 +71,10 @@ shared by every extension: blocking it freezes all of VS Code.
 - **One queue per document**: saves, edits and Replace All never run side
   by side, so no lock is held during a long write; reads wait only for the
   edits before them (`extension-host` skill).
-- **Gates on progress**: `PermilleGate` (a new per mille) or `IntervalGate`
-  (80 ms), created per operation.
+- **Progress at each 0.1 %**: a bar moves on a new per mille
+  (`PermilleGate`, one per operation), never on a timer, and shows the
+  value it gets, without animation; only a search's running count streams
+  every 80 ms (`IntervalGate`) (ADR 0020).
 - **`Buffer.indexOf`** (memchr / memmem) over hand-written byte loops, but
   for what was measured faster: line feeds counted four bytes at a time
   (`newline-scan.ts`), a literal with ASCII case folded found by a regular

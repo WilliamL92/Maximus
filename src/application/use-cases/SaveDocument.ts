@@ -1,18 +1,16 @@
 import { patchSparseIndex } from "../../domain/index/patch-sparse-index";
 import { PermilleGate } from "../../domain/progress/PermilleGate";
-import { OverlayWriter, SaveOptions, SaveOutcome } from "../ports/DocumentWriters";
+import { ByteProgress, OverlayWriter, SaveOptions, SaveOutcome } from "../ports/DocumentWriters";
 import { FileProbe } from "../ports/FileProbe";
 import { SearchJob } from "../state/SearchJob";
 import { DiskCheck } from "./DiskCheck";
 import { describe, describeWrite, EditorContext } from "./EditorContext";
-import { EditReplies } from "./EditReplies";
 import { FileAccess } from "./FileAccess";
 
 export interface SaveParts {
   writer: OverlayWriter;
   probe: FileProbe;
   files: FileAccess;
-  replies: EditReplies;
 }
 
 /** Writes the edits into the file, then brings the index up to date the
@@ -42,12 +40,21 @@ export class SaveDocument {
       if (session.bootstrap) await session.bootstrap;
       // Save As onto the file itself is a plain save.
       if (await this.parts.probe.isSameFile(session.filePath, destination)) return this.saveNow();
-      await this.disk.beforeSave();
-      await this.parts.writer.save(session.filePath, session.overlay, session.index, { destination, durable: settings.durableSave() });
+      session.post({ type: "saveStart", totalBytes: session.index.totalBytes });
+      let outcome: SaveOutcome;
+      try {
+        await this.disk.beforeSave();
+        const options = { destination, durable: settings.durableSave(), onProgress: this.progress() };
+        outcome = await this.parts.writer.save(session.filePath, session.overlay, session.index, options);
+      } catch (error) {
+        session.post({ type: "saveError", message: describeWrite(this.context, error) });
+        throw error;
+      }
       session.overlay.reset();
       session.overlayEpoch++;
       session.rev++;
-      this.parts.replies.resync();
+      // A new revision: the view reads the document's own file again.
+      session.post({ type: "saved", totalLines: session.virtualTotal(), totalBytes: outcome.newSize, rev: session.rev, seen: session.editsSeen });
     });
   }
 
@@ -78,13 +85,19 @@ export class SaveDocument {
     session.post({ type: "saved", totalLines: session.index.totalLines, totalBytes: session.index.totalBytes, rev: session.rev, seen: session.editsSeen });
   }
 
-  private options(release: { done: boolean; again?: SearchJob }): SaveOptions {
-    const { session, settings } = this.context;
+  /** The bytes written, at each new 0.1 %. */
+  private progress(): ByteProgress {
+    const { session } = this.context;
     const gate = new PermilleGate();
+    return (done, total) => {
+      if (gate.pass(done, total)) session.post({ type: "saveProgress", bytesProcessed: done, totalBytes: total });
+    };
+  }
+
+  private options(release: { done: boolean; again?: SearchJob }): SaveOptions {
+    const { settings } = this.context;
     return {
-      onProgress: (done, total) => {
-        if (gate.pass(done, total)) session.post({ type: "saveProgress", bytesProcessed: done, totalBytes: total });
-      },
+      onProgress: this.progress(),
       beforeCommit: async () => {
         release.done = true;
         release.again = await this.parts.files.release();

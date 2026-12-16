@@ -1,14 +1,18 @@
 import { formatText } from "../../protocol/format-text";
-import { megabytes, percentOf } from "../domain/format-numbers";
+import { megabytes } from "../domain/format-numbers";
 import { EditorContext } from "./EditorContext";
+import { FileProgress } from "./FileProgress";
 import { HostEventOf } from "./host-events";
 import { StatusView } from "./ports/StatusView";
 import { CaretController } from "./CaretController";
 import { Renderer } from "./Renderer";
 import { ViewReload } from "./ViewReload";
 
+const barDelayMs = 300;
+
 export interface SaveParts {
   readonly status: StatusView;
+  readonly progress: FileProgress;
   readonly renderer: Renderer;
   readonly reload: ViewReload;
   readonly caret: CaretController;
@@ -34,13 +38,14 @@ export class SaveController {
   }
 
   onStart(): void {
-    this.status.showSaving(this.context.text.saving);
-    this.status.setStatus(this.context.text.saving);
+    const { text } = this.context;
+    this.status.showSaving(text.saving);
+    this.status.setStatus(text.saving);
+    this.parts.progress.startAfter(barDelayMs, text.savingPercent);
   }
 
   onProgress(event: HostEventOf<"saveProgress">): void {
-    const percent = percentOf(event.bytesProcessed, event.totalBytes);
-    this.status.setSavingLabel(formatText(this.context.text.savingPercent, percent.toFixed(1)));
+    this.parts.progress.step(this.context.text.savingPercent, event.bytesProcessed, event.totalBytes);
   }
 
   onReindex(): void {
@@ -55,6 +60,7 @@ export class SaveController {
     const { reload } = this.parts;
     this.setDirty(false);
     this.status.hideSaving();
+    this.parts.progress.finish();
     const settled = state.sync.sawAll(event.seen);
     if (settled) reload.takeTotalLines(event.totalLines);
     if (Number.isInteger(event.rev) && event.rev === state.sync.rev) {
@@ -70,6 +76,7 @@ export class SaveController {
 
   onError(event: HostEventOf<"saveError">): void {
     this.status.hideSaving();
+    this.parts.progress.hide();
     this.status.setStatus(formatText(this.context.text.saveError, event.message));
   }
 }

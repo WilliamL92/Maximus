@@ -43,6 +43,10 @@ each GitHub Release carries the section of its version.
   files too.
 - **Keep the Maximus tab open** when you open another file from the
   Explorer: a huge file is no longer closed and indexed again.
+- **Show a progress bar while saving.** A save that takes a moment shows
+  how far it got, then how far the file is read again when it has to be.
+  Every progress bar now moves at each tenth of a percent and shows the
+  real progress, without lagging behind.
 
 ## [0.1.5] - 2026-12-10
 

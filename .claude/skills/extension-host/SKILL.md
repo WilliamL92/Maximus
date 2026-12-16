@@ -169,6 +169,11 @@ change the webview has not seen (`stale`, `rev` moved).
    rebuilt only when the patch would degrade it or the file grew behind the
    host's back (the revision is bumped then).
 
+The webview follows it on the bar under the toolbar: `saveProgress` at each
+new per mille of the bytes written, then the `indexing` reports of a
+rebuild, then `saved`. Every index build reports there, a revert's too,
+and sends `indexing` `stopped` if it fails (ADR 0020).
+
 On failure: `saveError`, the edits kept, the reader reopened, and the error
 rethrown so VS Code keeps the file dirty. A save that succeeded but whose
 file cannot be read back empties the index and tells the user to reopen it.
@@ -187,7 +192,9 @@ The webview locks editing from the first progress message.
 
 ## Save As, backup, revert
 
-Save As is the same binary copy as a save, written to the new path.
+Save As is the same binary copy as a save, written to the new path, with
+the same messages: `saveStart`, `saveProgress`, then `saved` under a new
+revision, the document going back to its own file.
 `backupCustomDocument` writes the overlay and the file's identity as JSON
 next to VS Code's backups (hot exit); reopening applies it only to the very
 file it was made on. Revert drops the overlay and reads the file again when

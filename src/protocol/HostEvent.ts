@@ -20,6 +20,8 @@ interface Revision {
 export type HostEvent =
   | { type: "indexing"; state: "start" }
   | { type: "indexing"; state: "progress"; bytesRead: number; totalBytes: number; linesIndexed: number }
+  /** The index was not built to the end: its bar goes. */
+  | { type: "indexing"; state: "stopped" }
   | ({ type: "ready"; totalLines: number; totalBytes: number; fileName: string; language: string } & Revision)
   | { type: "error"; message: string }
   | { type: "lines"; requestId: number; start: number; lines: string[]; totalLines: number }

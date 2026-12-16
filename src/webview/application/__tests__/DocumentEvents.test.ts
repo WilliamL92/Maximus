@@ -14,8 +14,6 @@ describe("DocumentEvents", () => {
     expect(h.status.status).toBe(webviewText.indexing);
     h.editor.receive({ type: "indexing", state: "progress", bytesRead: 1, totalBytes: 3, linesIndexed: 9 });
     expect(h.progress.shown?.label).toBe(formatText(webviewText.indexingPercent, "33.3"));
-    h.editor.receive({ type: "indexing", state: "progress", bytesRead: 5, totalBytes: 0, linesIndexed: 0 });
-    expect(h.progress.shown?.percent).toBe(0);
   });
 
   it("opens the file once it is indexed", () => {

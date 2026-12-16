@@ -40,7 +40,7 @@ export class WorkerIndexBuilder implements IndexBuilder {
     const onMessage = (message: IndexWorkerMessage, i: number, control: { resolve(): void; reject(error: unknown): void }) => {
       if (message.type === "progress") {
         progress.update(i, message.bytesProcessed);
-        if (!onProgress || !progress.due(Date.now())) return;
+        if (!onProgress) return;
         const bytesRead = progress.bytesDone();
         onProgress({ bytesRead, totalBytes: size, linesIndexed: Math.floor((bytesRead / size) * estimatedLines) });
       } else if (message.type === "done") {

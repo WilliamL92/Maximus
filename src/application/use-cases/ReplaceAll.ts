@@ -80,7 +80,7 @@ export class ReplaceAll {
     const gate = new PermilleGate();
     return {
       onProgress: (bytesProcessed, totalBytes, replacements) => {
-        if (gate.pass(bytesProcessed, totalBytes, replacements)) session.post({ type: "replaceProgress", bytesProcessed, totalBytes, replacements });
+        if (gate.pass(bytesProcessed, totalBytes)) session.post({ type: "replaceProgress", bytesProcessed, totalBytes, replacements });
       },
       // The webview searches again by itself once the replace is done: the
       // search cut short here need not resume.

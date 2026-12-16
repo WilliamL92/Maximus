@@ -2,7 +2,7 @@ import { IndexShift } from "../../domain/index/patch-sparse-index";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { EditOverlay } from "../../domain/overlay/EditOverlay";
 
-type ByteProgress = (done: number, total: number) => void;
+export type ByteProgress = (done: number, total: number) => void;
 
 export interface SaveOptions {
   onProgress?: ByteProgress;

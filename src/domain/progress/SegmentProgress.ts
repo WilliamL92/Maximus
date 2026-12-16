@@ -1,12 +1,7 @@
-import { IntervalGate } from "./IntervalGate";
-
-const reportIntervalMs = 80;
-
-/** Bytes done across workers that each own a segment of the file, reported
- *  at most every 80 ms. */
+/** Bytes done across workers that each own a segment of the file. Every
+ *  report counts: the per mille gate of the use case decides what is shown. */
 export class SegmentProgress {
   private readonly done: number[];
-  private readonly gate = new IntervalGate(reportIntervalMs);
 
   constructor(
     private readonly lengths: readonly number[],
@@ -25,9 +20,5 @@ export class SegmentProgress {
 
   bytesDone(): number {
     return Math.min(this.total, this.done.reduce((sum, bytes) => sum + bytes, 0));
-  }
-
-  due(now: number): boolean {
-    return this.gate.pass(now);
   }
 }

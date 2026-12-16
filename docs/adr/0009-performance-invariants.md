@@ -1,7 +1,8 @@
 # 0009: Performance invariants for huge files
 
 - Status: Accepted (2026-12-09); invariant 3 superseded by
-  [0019](0019-search-counts-hits-and-reads-them-again.md)
+  [0019](0019-search-counts-hits-and-reads-them-again.md), invariant 5 by
+  [0020](0020-progress-bars-move-at-each-tenth-of-a-percent.md)
 - Scope: this repo
 
 ## Context

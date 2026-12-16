@@ -20,7 +20,9 @@ describe("SaveDocument", () => {
     await useCases.save.execute();
     expect(file.lines).toEqual(["EDITED", "b"]);
     expect(writer.saves[0].durable).toBe(true);
-    expect(posted.map((event) => event.type)).toEqual(["saveStart", "saveProgress", "saveProgress", "saveStage", "saved"]);
+    // The index is read again from disk: its bar shows how far.
+    expect(posted.map((event) => event.type)).toEqual(["saveStart", "saveProgress", "saveProgress", "saveStage", "indexing", "indexing", "saved"]);
+    expect(eventsOf(posted, "indexing").pop()).toEqual({ type: "indexing", state: "progress", bytesRead: 9, totalBytes: 9, linesIndexed: 2 });
     expect(eventsOf(posted, "saved")).toEqual([{ type: "saved", totalLines: 2, totalBytes: 9, rev: 1, seen: 1 }]);
     expect([session.overlay.isDirty(), session.overlayEpoch, session.lineEpoch, session.gate.closed, file.opened]).toEqual([false, 1, 1, false, 2]);
   });
@@ -83,6 +85,7 @@ describe("SaveDocument", () => {
     indexBuilder.failure = new Error("EIO: i/o error");
     await useCases.save.execute();
     expect(eventsOf(posted, "error")).toEqual([{ type: "error", message: "The file was saved, but could not be read back (EIO: i/o error). Reopen it." }]);
+    expect(eventsOf(posted, "indexing")).toEqual([{ type: "indexing", state: "stopped" }]);
     expect(session.index.totalLines).toBe(0);
   });
 
@@ -90,9 +93,18 @@ describe("SaveDocument", () => {
     const { session, file, posted, writer, useCases } = await edited(["a"]);
     await useCases.save.saveAs("/files/copy.log");
     expect([writer.copies.get("/files/copy.log"), file.lines, session.overlay.isDirty()]).toEqual([["EDITED"], ["a"], false]);
-    expect(eventsOf(posted, "editRangeApplied")).toEqual([{ type: "editRangeApplied", undone: true, totalLines: 1, rev: 1, seen: 1 }]);
+    expect(posted.map((event) => event.type).slice(-4)).toEqual(["saveStart", "saveProgress", "saveProgress", "saved"]);
+    expect(eventsOf(posted, "saved")).toEqual([{ type: "saved", totalLines: 1, totalBytes: 2, rev: 1, seen: 1 }]);
     await useCases.editLine.execute({ line: 0, content: "again" }, 1);
     await useCases.save.saveAs(session.filePath);
     expect(file.lines).toEqual(["again"]);
+  });
+
+  it("tells the webview a Save As failed, the edits kept", async () => {
+    const { session, posted, writer, useCases } = await edited(["a"]);
+    writer.failure = new Error("ENOSPC: no space left on device");
+    await expect(useCases.save.saveAs("/files/copy.log")).rejects.toThrow("ENOSPC");
+    expect(eventsOf(posted, "saveError")).toHaveLength(1);
+    expect(session.overlay.isDirty()).toBe(true);
   });
 });

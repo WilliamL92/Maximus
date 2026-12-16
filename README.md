@@ -19,23 +19,25 @@ VS Code refuses to open files larger than ~50 MB. Maximus removes this limit ent
 
 ## Performance
 
-<!-- readme-bench hot path: eaed30ad7c97ae7d -->
-Each cell reads: version 0.1.5 → this version (how many times faster). Measured on 2026-12-11 with `npm run bench:readme`, on files of numbered log lines, on one machine: AMD Ryzen 5 PRO 7530U with Radeon Graphics, 12 threads, 7 GB of memory, Linux on WSL 2. Times are the best of 1 runs; the 1 GB file fits in the memory cache, the larger ones are read from the disk.
+<!-- readme-bench since v0.1.5, hot path: cdc7e67c690c66f8 -->
+How much faster this version is than version 0.1.5, on log files of 1 GB, 5 GB and 10 GB. Each cell reads: version 0.1.5 → this version (how many times faster, or smaller for memory).
 
-| Operation | 0.01 GB | 0.02 GB |
-| --- | --- | --- |
-| Open (every line indexed) | 94 ms → 100 ms (0.9×) | 138 ms → 104 ms (1.3×) |
-| Search a common word | 88 ms → 40 ms (2.2×) | 110 ms → 55 ms (2.0×) |
-| Search a rare text | 68 ms → 13 ms (5.2×) | 67 ms → 19 ms (3.5×) |
-| Search a regular expression | 84 ms → 45 ms (1.9×) | 112 ms → 47 ms (2.4×) |
-| Search with case and whole word | 62 ms → 50 ms (1.2×) | 84 ms → 51 ms (1.6×) |
-| `Ctrl+D` to a match off screen | 37 ms → 1.8 ms (20×) | 33 ms → 1.9 ms (18×) |
-| 200 jumps through the file | 62 ms → 70 ms (0.9×) | 64 ms → 69 ms (0.9×) |
-| Save a line of the same length | 8.0 ms → 14 ms (0.6×) | 19 ms → 13 ms (1.5×) |
-| Save a shorter line | 57 ms → 49 ms (1.2×) | 78 ms → 92 ms (0.8×) |
-| Save a line split in two | 49 ms → 38 ms (1.3×) | 83 ms → 130 ms (0.6×) |
-| Replace All | 103 ms → 76 ms (1.4×) | 183 ms → 200 ms (0.9×) |
-| Peak memory | 120 MB → 103 MB (1.2×) | 138 MB → 134 MB (1.0×) |
+| Operation | 1 GB | 5 GB | 10 GB |
+| --- | --- | --- | --- |
+| Open (every line indexed) | 181 ms → 170 ms (1.1×) | 490 ms → 485 ms (1.0×) | 886 ms → 829 ms (1.1×) |
+| Search a common word | 291 ms → 159 ms (1.8×) | 807 ms → 565 ms (1.4×) | 1.5 s → 1.1 s (1.4×) |
+| Search a rare text | 177 ms → 107 ms (1.7×) | 662 ms → 492 ms (1.3×) | 1.2 s → 955 ms (1.2×) |
+| Search a regular expression | 298 ms → 168 ms (1.8×) | 1.3 s → 729 ms (1.8×) | 2.7 s → 1.4 s (1.9×) |
+| Search with case and whole word | 236 ms → 171 ms (1.4×) | 616 ms → 460 ms (1.3×) | 935 ms → 883 ms (1.1×) |
+| `Ctrl+D` to a match off screen | 20 ms → 0.9 ms (22×) | 20 ms → 0.8 ms (25×) | 20 ms → 0.9 ms (22×) |
+| 200 jumps through the file | 22 ms → 22 ms (1.0×) | 25 ms → 28 ms (0.9×) | 23 ms → 28 ms (0.8×) |
+| Save a line of the same length | 2.0 ms → 2.0 ms (1.0×) | 2.0 ms → 4.0 ms (0.5×) | 3.0 ms → 2.0 ms (1.5×) |
+| Save a shorter line | 419 ms → 401 ms (1.0×) | 3.4 s → 6.5 s (0.5×) | 6.7 s → 7.7 s (0.9×) |
+| Save a line split in two | 422 ms → 459 ms (0.9×) | 2.0 s → 3.0 s (0.7×) | 18 s → 5.6 s (3.2×) |
+| Replace All | 1.4 s → 1.2 s (1.2×) | 8.2 s → 5.8 s (1.4×) | 26 s → 32 s (0.8×) |
+| Peak memory | 1.9 GB → 645 MB (3.0×) | 1.7 GB → 633 MB (2.8×) | 2.0 GB → 636 MB (3.2×) |
+
+Measured on 2026-12-16 with `npm run bench:readme`, the best of 2 runs, on one machine: Intel(R) Core(TM) i7-14700K, 28 threads, 32 GB of memory, win32.
 <!-- /readme-bench -->
 
 ## How to use

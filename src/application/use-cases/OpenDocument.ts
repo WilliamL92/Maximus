@@ -54,9 +54,7 @@ export class OpenDocument {
     try {
       void this.sweepLeftovers();
       session.post({ type: "indexing", state: "start" });
-      await this.files.buildIndex(({ bytesRead, totalBytes, linesIndexed }) =>
-        session.post({ type: "indexing", state: "progress", bytesRead, totalBytes, linesIndexed }),
-      );
+      await this.files.buildIndex();
       await session.openReader();
       this.restoreBackup();
     } catch (error) {

@@ -71,7 +71,7 @@ export async function wiredSession(lines: string[], fresh = false) {
     findNext: new FindNext(context, fakes.matchFinder, tools.lines),
     copyText: new CopyText(session, { clipboard: { writeText: async (text) => void fakes.clipboard.push(text) }, mark: "…" }),
     replaceAll: new ReplaceAll(context, { engine: fakes.replaceEngine, confirmation }, files),
-    save: new SaveDocument(context, { writer: fakes.writer, probe: fakes.probe, files, replies }),
+    save: new SaveDocument(context, { writer: fakes.writer, probe: fakes.probe, files }),
     keep: new KeepDocument(context, { backups, saveCommand, probe: fakes.probe, files, replies }),
   };
   if (!fresh) await files.refreshIdentity();

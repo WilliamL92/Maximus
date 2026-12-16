@@ -19,17 +19,22 @@ export class FileAccess {
     private readonly search: RunSearch,
   ) {}
 
-  /** (Re)builds the index, and records which state of the file it describes. */
-  async buildIndex(onProgress?: (progress: IndexProgress) => void): Promise<void> {
+  /** (Re)builds the index, and records which state of the file it
+   *  describes. The webview's bar follows it at each 0.1 %, whether the file
+   *  opens, changed on disk or was saved in a way the index cannot follow. */
+  async buildIndex(): Promise<void> {
     const { session, settings } = this.context;
     const gate = new PermilleGate();
-    const report =
-      onProgress &&
-      ((progress: IndexProgress) => {
-        if (gate.pass(progress.bytesRead, progress.totalBytes)) onProgress(progress);
-      });
+    const report = ({ bytesRead, totalBytes, linesIndexed }: IndexProgress): void => {
+      if (gate.pass(bytesRead, totalBytes)) session.post({ type: "indexing", state: "progress", bytesRead, totalBytes, linesIndexed });
+    };
     const options = { workers: settings.searchWorkers(), abort: session.lifetime };
-    await this.ports.indexBuilder.build(session.filePath, session.index, options, report);
+    try {
+      await this.ports.indexBuilder.build(session.filePath, session.index, options, report);
+    } catch (error) {
+      session.post({ type: "indexing", state: "stopped" });
+      throw error;
+    }
     await this.refreshIdentity();
   }
 

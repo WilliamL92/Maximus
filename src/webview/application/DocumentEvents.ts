@@ -1,11 +1,11 @@
 import { formatText } from "../../protocol/format-text";
-import { clampPercent, megabytes, percentOf } from "../domain/format-numbers";
+import { megabytes } from "../domain/format-numbers";
 import { CaretController } from "./CaretController";
 import { EditorContext } from "./EditorContext";
+import { FileProgress } from "./FileProgress";
 import { HostEventOf } from "./host-events";
 import { LineHighlighter } from "./LineHighlighter";
 import { LinesView } from "./ports/LinesView";
-import { ProgressView } from "./ports/ProgressView";
 import { StatusView } from "./ports/StatusView";
 import { Renderer } from "./Renderer";
 import { ReplaceController } from "./ReplaceController";
@@ -13,11 +13,9 @@ import { ScrollController } from "./ScrollController";
 import { SearchController } from "./SearchController";
 import { ViewReload } from "./ViewReload";
 
-const progressLingerMs = 600;
-
 export interface DocumentParts {
   readonly lines: LinesView;
-  readonly progress: ProgressView;
+  readonly progress: FileProgress;
   readonly status: StatusView;
   readonly highlighter: LineHighlighter;
   readonly renderer: Renderer;
@@ -36,17 +34,21 @@ export class DocumentEvents {
   ) {}
 
   onIndexing(event: HostEventOf<"indexing">): void {
-    this.parts.progress.show();
+    const { progress, status } = this.parts;
+    const { text } = this.context;
     if (event.state === "start") {
-      this.showIndexing(0);
-      this.parts.status.setStatus(this.context.text.indexing);
-    } else {
-      this.showIndexing(percentOf(event.bytesRead, event.totalBytes));
+      progress.step(text.indexingPercent, 0, 0);
+      status.setStatus(text.indexing);
+      return;
     }
+    if (event.state === "stopped") return progress.hide();
+    progress.step(text.indexingPercent, event.bytesRead, event.totalBytes);
+    // A file read again (a revert, a save) gets no `ready`: its bar ends here.
+    if (event.bytesRead >= event.totalBytes) progress.finish();
   }
 
   onReady(event: HostEventOf<"ready">): void {
-    const { state, scheduler, text } = this.context;
+    const { state, text } = this.context;
     const { progress, renderer, search, replace, lines } = this.parts;
     state.lines.totalLines = event.totalLines;
     state.sync.restart(event.rev, event.seen);
@@ -55,8 +57,7 @@ export class DocumentEvents {
     state.geometry.lineHeight = lines.measure();
     lines.fitGutter(state.lines.totalLines);
     this.parts.scroll.resizeSpacer();
-    progress.fill(100, text.done);
-    scheduler.after(progressLingerMs, () => progress.hide());
+    progress.finish();
     this.parts.status.setStatus(formatText(text.opened, event.fileName, megabytes(event.totalBytes)));
     state.indexReady = true;
     // A caret from the start lets the first keystroke edit, as in any editor.
@@ -136,9 +137,5 @@ export class DocumentEvents {
 
   onError(event: HostEventOf<"error">): void {
     this.parts.status.setStatus(formatText(this.context.text.error, event.message));
-  }
-
-  private showIndexing(percent: number): void {
-    this.parts.progress.fill(clampPercent(percent), formatText(this.context.text.indexingPercent, percent.toFixed(1)));
   }
 }
