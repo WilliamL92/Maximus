@@ -33,6 +33,13 @@ class EventEmitter {
 
 const disposable = { dispose: () => undefined };
 
+class TabInputCustom {
+  constructor(uri, viewType) {
+    this.uri = uri;
+    this.viewType = viewType;
+  }
+}
+
 function format(message, args) {
   if (args.length === 0) return message;
   return message.replace(/\{(\d+)\}/g, (match, index) => (args[index] === undefined ? match : String(args[index])));
@@ -45,6 +52,7 @@ export function createStandInVscode(settings = {}) {
   const api = {
     Uri,
     EventEmitter,
+    TabInputCustom,
     env: { language: "en" },
     l10n: { t: (message, ...args) => format(message, args) },
     window: {
@@ -54,6 +62,7 @@ export function createStandInVscode(settings = {}) {
         return disposable;
       },
       showWarningMessage: async () => state.answer,
+      tabGroups: { activeTabGroup: { activeTab: undefined }, onDidChangeTabs: () => disposable },
     },
     commands: {
       registerCommand: () => disposable,

@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
+import { keepEditorOpen } from "../adapters/vscode/keep-editor-open";
 import { renderPage } from "../adapters/vscode/page-html";
 import { VscodeWebviewChannel } from "../adapters/vscode/VscodeWebviewChannel";
 import { WorkerPool } from "../adapters/workers/WorkerPool";
@@ -74,6 +75,7 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     const { fileName } = session;
     const text = translateWebviewText((english) => this.ports.translator.t(english));
     const language = vscode.env.language;
+    keepEditorOpen(panel, document.uri, MaximusEditorProvider.viewType);
     panel.webview.html = renderPage({ webview: panel.webview, mediaRoot, fileName, bufferLines, tabSize, language, text });
     void useCases.open.execute(webviewReady);
   }

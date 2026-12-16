@@ -35,7 +35,8 @@ function recordingPanel(posted, notify) {
       return { dispose: () => undefined };
     },
   };
-  return { panel: { webview, onDidDispose: () => ({ dispose: () => undefined }) }, send: (message) => receive(message) };
+  const panel = { webview, active: false, onDidDispose: () => ({ dispose: () => undefined }), onDidChangeViewState: () => ({ dispose: () => undefined }) };
+  return { panel, send: (message) => receive(message) };
 }
 
 /** Opens `filePath` and waits for `ready`. `request(message, until)` posts a

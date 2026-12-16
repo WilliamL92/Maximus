@@ -41,6 +41,8 @@ each GitHub Release carries the section of its version.
   takes one indentation step off the lines, and `Tab` over several lines
   indents them, as in VS Code. Tabs follow your tab size setting, in TSV
   files too.
+- **Keep the Maximus tab open** when you open another file from the
+  Explorer: a huge file is no longer closed and indexed again.
 
 ## [0.1.5] - 2026-12-10
 
