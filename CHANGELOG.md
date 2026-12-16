@@ -20,6 +20,8 @@ each GitHub Release carries the section of its version.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-16
+
 - **Speed up opening, searching, Ctrl+D and Replace All on very large
   files, with much less memory.** Searches that find few matches and
   regular expressions gain the most, up to twice as fast. Ctrl+D reaches
