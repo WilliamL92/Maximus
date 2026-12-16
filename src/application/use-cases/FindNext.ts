@@ -1,9 +1,9 @@
-import { AbortFlag, isAbortError } from "../../domain/cancel/AbortFlag";
+import { AbortFlag, isAbortError, unlessAborted } from "../../domain/cancel/AbortFlag";
 import { PartialLineError } from "../../domain/errors/MaximusError";
 import { origToVirtual, virtualToOrig } from "../../domain/overlay/virtual-lines";
 import { LiteralRule, matchesAt } from "../../protocol/literal-match";
 import { FoundMatch, LiteralSearch, MatchFinder, TextPoint } from "../ports/MatchFinder";
-import { FindJob } from "../state/DocumentSession";
+import { FileRead } from "../state/DocumentSession";
 import { describe, EditorContext } from "./EditorContext";
 import { OriginalLines } from "./OriginalLines";
 
@@ -32,19 +32,6 @@ function isBefore(a: TextPoint, b: TextPoint): boolean {
   return a.line < b.line || (a.line === b.line && a.col < b.col);
 }
 
-/** Settles with `promise`, or at once on abort: a save stops this search
- *  and waits for it, so it must never wait for what the save holds up. */
-function unlessAborted(promise: Promise<void>, abort: AbortFlag): Promise<void> {
-  return new Promise((resolve) => {
-    const unsubscribe = abort.onAbort(resolve);
-    const settle = (): void => {
-      unsubscribe();
-      resolve();
-    };
-    promise.then(settle, settle);
-  });
-}
-
 /** Ctrl+D past the lines the webview holds. Workers search the file on
  *  disk; each hit is then checked on its line as edited, so a line changed
  *  or deleted since the last save never yields a match that is not there.
@@ -61,7 +48,7 @@ export class FindNext {
     const { session } = this.context;
     const previous = session.find;
     previous?.abort.abort();
-    const job: FindJob = { abort: new AbortFlag(), done: Promise.resolve() };
+    const job: FileRead = { abort: new AbortFlag(), done: Promise.resolve() };
     session.find = job;
     const asked = { request, requestId, edits: session.queue.editsApplied };
     job.done = (previous ? previous.done : Promise.resolve()).then(() => this.run(asked, job));
@@ -73,7 +60,7 @@ export class FindNext {
 
   /** Always answers, with no match once stopped, unless a newer search
    *  took its place: that one answers. Never rejects. */
-  private async run(asked: Asked, job: FindJob): Promise<void> {
+  private async run(asked: Asked, job: FileRead): Promise<void> {
     const { session, translator } = this.context;
     const { abort } = job;
     let match: FoundMatch | null = null;

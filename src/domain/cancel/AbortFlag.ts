@@ -52,3 +52,16 @@ export class AbortError extends Error {
 export function isAbortError(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ABORT_ERR";
 }
+
+/** Settles with `promise`, or at once on abort: a save stops a search and
+ *  waits for it, so a search must never wait for what the save holds up. */
+export function unlessAborted(promise: Promise<unknown>, abort: AbortFlag): Promise<void> {
+  return new Promise((resolve) => {
+    const unsubscribe = abort.onAbort(resolve);
+    const settle = (): void => {
+      unsubscribe();
+      resolve();
+    };
+    promise.then(settle, settle);
+  });
+}

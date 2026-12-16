@@ -20,8 +20,10 @@ describe("SearchState", () => {
     search.active = true;
     search.current = hit(0, 0, 0);
     search.hits.fill(0, 10, [hit(0, 0, 0)]);
+    [search.searchId, search.rangeId, search.navId] = [5, 6, 7];
     search.reset();
     expect([search.totalHits, search.active, search.current]).toEqual([0, false, null]);
+    expect([search.searchId, search.rangeId, search.navId]).toEqual([0, 0, 0]);
     expect(search.hits.on(0)).toBeUndefined();
     expect(search.hits.covers(0, 10)).toBe(false);
   });

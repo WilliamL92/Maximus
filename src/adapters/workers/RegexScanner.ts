@@ -4,7 +4,7 @@ import { pieceEnd } from "../bytes/line-pieces";
 import { LineCursor } from "../bytes/LineCursor";
 import { ScanBuffer } from "../bytes/ScanBuffer";
 import { utf8SplitPoint } from "../bytes/utf8-bytes";
-import { HitBatcher } from "./hit-batcher";
+import { HitSink } from "./hit-sinks";
 import { RegexLines } from "./RegexLines";
 import { ScanRange, SearchProgress } from "./scan-range";
 import { threadBuffer } from "./thread-buffers";
@@ -23,7 +23,7 @@ export class RegexScanner {
   private buffer = threadBuffer("read", chunkBytes + (1 << 16));
   private readonly lines: RegexLines;
 
-  constructor(pattern: { source: string; flags: string }, hits: HitBatcher) {
+  constructor(pattern: { source: string; flags: string }, hits: HitSink) {
     this.lines = new RegexLines(pattern, hits);
   }
 

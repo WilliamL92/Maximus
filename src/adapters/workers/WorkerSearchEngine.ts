@@ -1,84 +1,73 @@
 import { stat } from "node:fs/promises";
-import { availableParallelism, totalmem } from "node:os";
-import { SearchEngine, SearchListener } from "../../application/ports/SearchEngine";
+import { availableParallelism } from "node:os";
+import { HitPick, PickedHits, SearchedFile, SearchEngine, SearchListener } from "../../application/ports/SearchEngine";
 import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
-import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
-import { lineMarksWithin } from "../../domain/index/line-marks";
-import { LineRange, splitByAnchors, workerCount } from "../../domain/index/worker-plan";
+import { splitByAnchors, workerCount } from "../../domain/index/worker-plan";
 import { SegmentProgress } from "../../domain/progress/SegmentProgress";
-import { defaultMaxHits } from "../../domain/search/hit-limit";
-import { HitStore } from "../../domain/search/HitStore";
-import { workerRegex } from "../../domain/search/matcher";
+import { HitCounts } from "../../domain/search/HitCounts";
 import { SearchQuery } from "../../protocol/WebviewRequest";
-import { WorkerControl } from "./PoolRun";
-import { SearchJob, SearchWorkerMessage } from "./worker-jobs";
+import { searchJobs } from "./search-jobs";
+import { PickedBatch, SearchWorkerMessage } from "./worker-jobs";
 import { WorkerPool } from "./WorkerPool";
 
-type Query = SearchQuery & { workers: number; maxHits?: number };
-
-function jobsFor(file: { path: string; index: SparseLineIndex }, query: Query, ranges: LineRange[]): SearchJob[] {
-  const regex = query.isRegex ? workerRegex(query) : undefined;
-  const needle = Buffer.from(query.query, "utf8");
-  return ranges.map(({ startByte, endByte, startLine, endLine }, workerId) => ({
-    kind: "search",
-    filePath: file.path,
-    startByte,
-    endByte,
-    startLine,
-    marks: lineMarksWithin(file.index, { startByte, endByte }),
-    workerId,
-    needle,
-    caseInsensitive: !query.caseSensitive,
-    wholeWord: query.wholeWord && !query.isRegex,
-    isRegex: query.isRegex,
-    regexSource: regex?.source,
-    regexFlags: regex?.flags,
-    wideLines: endLine > 0xffffffff,
-  }));
+/** Never past what the index describes: the file may have grown since, and
+ *  line numbers there would mean nothing. */
+async function extentOf(file: SearchedFile, abort: AbortFlag): Promise<number> {
+  const { size } = await stat(file.path);
+  if (abort.aborted) throw new AbortError();
+  const eof = file.index.eofOffset;
+  return eof > 0 ? Math.min(size, eof) : size;
 }
 
-/** Searches a file with one worker per range of index anchors, so each knows
- *  the number of its first line; hits come back as transferred typed
- *  arrays, in file order once joined by worker. At the hit limit the
- *  workers stop and the store keeps what it has, marked truncated. */
+function hitsOf(batch: PickedBatch | undefined): PickedHits {
+  if (!batch) return { before: 0, hits: [] };
+  const hits = [];
+  for (let k = 0; k < batch.count; k++) hits.push({ line: batch.lines[k], col: batch.cols[k], length: batch.lens[k] });
+  return { before: batch.before, hits };
+}
+
+/** Counts with one worker per range of index anchors: each knows the number
+ *  of its first line and which block a hit falls in, and sends back one
+ *  count per anchor, never the hits. A pick reads its blocks again with
+ *  one worker. */
 export class WorkerSearchEngine implements SearchEngine {
   constructor(private readonly pool: WorkerPool) {}
 
-  async search(file: { path: string; index: SparseLineIndex }, query: Query, listener: SearchListener, abort: AbortFlag): Promise<HitStore> {
-    const store = new HitStore();
-    if (!query.query) return sealed(store);
-    const { size } = await stat(file.path);
-    // Never past what the index describes: the file may have grown since,
-    // and line numbers there would mean nothing.
-    const eof = file.index.eofOffset;
-    const total = eof > 0 ? Math.min(size, eof) : size;
-    if (total === 0) return sealed(store);
-    if (abort.aborted) throw new AbortError();
-    const maxHits = typeof query.maxHits === "number" && query.maxHits >= 1 ? Math.floor(query.maxHits) : defaultMaxHits(totalmem());
-    const ranges = splitByAnchors(file.index, total, workerCount(total, query.workers, Math.max(1, availableParallelism())));
-    const jobs = jobsFor(file, query, ranges);
+  async count(file: SearchedFile, query: SearchQuery & { workers: number }, listener: SearchListener, abort: AbortFlag): Promise<HitCounts> {
+    const { index } = file;
+    const generation = index.generation;
+    const blocks = new Float64Array(index.anchorOffsets.length);
+    const total = query.query ? await extentOf(file, abort) : 0;
+    if (total > 0) await this.countInto(blocks, { file, query, total }, listener, abort);
+    return new HitCounts(blocks, generation);
+  }
+
+  private async countInto(
+    blocks: Float64Array,
+    { file, query, total }: { file: SearchedFile; query: SearchQuery & { workers: number }; total: number },
+    listener: SearchListener,
+    abort: AbortFlag,
+  ): Promise<void> {
+    const { index } = file;
+    const ranges = splitByAnchors(index, total, workerCount(total, query.workers, Math.max(1, availableParallelism())));
+    const firsts = ranges.map((range) => index.anchorIndexForOffset(range.startByte));
+    const found = ranges.map(() => 0);
+    let sum = 0;
     const progress = new SegmentProgress(
       ranges.map((range) => range.endByte - range.startByte),
       total,
     );
-    const onHits = (message: Extract<SearchWorkerMessage, { type: "hits" }>, control: WorkerControl): void => {
-      const { workerId, lines, cols, lens, count } = message;
-      store.appendBatch(workerId, { lines, cols, lens, count });
-      listener.onCount(store.count);
-      if (store.count < maxHits) return;
-      // Enough: keep what is there and stop reading the file.
-      store.truncated = true;
-      control.stopAll();
-    };
     await this.pool.run<SearchWorkerMessage>(
-      jobs,
+      searchJobs(file, query, ranges),
       (message, i, control) => {
-        if (store.truncated) return;
-        if (message.type === "hits") onHits(message, control);
-        else if (message.type === "progress") {
+        if (message.type === "progress") {
+          sum += message.found - found[i];
+          found[i] = message.found;
+          listener.onCount(sum);
           progress.update(i, message.bytesProcessed);
           if (progress.due(Date.now())) listener.onProgress(progress.bytesDone(), total);
         } else if (message.type === "done") {
+          if (message.blocks) blocks.set(message.blocks, firsts[i]);
           progress.complete(i);
           listener.onProgress(progress.bytesDone(), total);
           control.resolve();
@@ -86,12 +75,29 @@ export class WorkerSearchEngine implements SearchEngine {
       },
       abort,
     );
-    if (!store.truncated) listener.onProgress(total, total);
-    return sealed(store);
+    listener.onProgress(total, total);
   }
-}
 
-function sealed(store: HitStore): HitStore {
-  store.seal();
-  return store;
+  async pick(file: SearchedFile, query: SearchQuery, pick: HitPick, abort: AbortFlag): Promise<PickedHits> {
+    const { index } = file;
+    const { blocks, ...wanted } = pick;
+    const total = query.query ? await extentOf(file, abort) : 0;
+    const next = blocks.last + 1;
+    const startByte = index.anchorOffsets[blocks.first];
+    const endByte = next < index.anchorOffsets.length ? Math.min(total, index.anchorOffsets[next]) : total;
+    if (!(endByte > startByte)) return { before: 0, hits: [] };
+    const range = { startByte, endByte, startLine: index.anchorLines[blocks.first] };
+    let picked: PickedBatch | undefined;
+    await this.pool.run<SearchWorkerMessage>(
+      searchJobs(file, query, [range], wanted),
+      (message, _i, control) => {
+        if (message.type === "done") {
+          picked = message.picked;
+          control.resolve();
+        } else if (message.type === "error") control.reject(new Error(message.message));
+      },
+      abort,
+    );
+    return hitsOf(picked);
+  }
 }

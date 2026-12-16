@@ -3,10 +3,10 @@ import { availableParallelism } from "node:os";
 import { FoundMatch, LiteralSearch, MatchFinder, TextPoint } from "../../application/ports/MatchFinder";
 import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
-import { lineMarksWithin } from "../../domain/index/line-marks";
 import { LineRange, splitByAnchors, workerCount } from "../../domain/index/worker-plan";
 import { WorkerControl } from "./PoolRun";
-import { SearchJob, SearchWorkerMessage } from "./worker-jobs";
+import { searchJobs } from "./search-jobs";
+import { SearchWorkerMessage } from "./worker-jobs";
 import { WorkerPool } from "./WorkerPool";
 
 type Search = LiteralSearch & { workers: number };
@@ -36,25 +36,6 @@ function stagesOf(index: SparseLineIndex, first: number, end: number, workers: n
   return [splitByAnchors(index, middle, 1, first), splitByAnchors(index, end, workerCount(end - middle, workers, cores), cut)];
 }
 
-function jobsFor(file: { path: string; index: SparseLineIndex }, search: Search, ranges: readonly LineRange[], from: TextPoint): SearchJob[] {
-  const needle = Buffer.from(search.query, "utf8");
-  return ranges.map(({ startByte, endByte, startLine, endLine }, workerId) => ({
-    kind: "search",
-    filePath: file.path,
-    startByte,
-    endByte,
-    startLine,
-    marks: lineMarksWithin(file.index, { startByte, endByte }),
-    workerId,
-    needle,
-    caseInsensitive: !search.caseSensitive,
-    wholeWord: search.wholeWord,
-    isRegex: false,
-    wideLines: endLine > 0xffffffff,
-    first: from,
-  }));
-}
-
 /** Each range's first hit: undefined while its worker runs, null once it
  *  is done without one. The answer is the first hit of the earliest range
  *  that has one, known once every range before it is done; the workers
@@ -69,11 +50,9 @@ class EarliestHit {
 
   onMessage(message: SearchWorkerMessage, i: number, control: WorkerControl): void {
     if (this.found) return;
-    if (message.type === "hits" && message.count > 0) {
-      this.firsts[i] ??= { line: message.lines[0], col: message.cols[0], length: message.lens[0] };
-      this.settle(control);
-    } else if (message.type === "done") {
-      this.firsts[i] ??= null;
+    if (message.type === "done") {
+      const picked = message.picked;
+      this.firsts[i] = picked && picked.count > 0 ? { line: picked.lines[0], col: picked.cols[0], length: picked.lens[0] } : null;
       control.resolve();
       this.settle(control);
     } else if (message.type === "error") control.reject(new Error(`Worker #${i}: ${message.message}`));
@@ -110,7 +89,7 @@ export class WorkerMatchFinder implements MatchFinder {
     for (const ranges of stagesOf(index, first, end, search.workers)) {
       if (abort.aborted) throw new AbortError();
       const earliest = new EarliestHit(ranges.length);
-      const jobs = jobsFor(file, search, ranges, span.from);
+      const jobs = searchJobs(file, { ...search, isRegex: false }, ranges, { from: span.from, skip: 0, max: 1, untilLine: Infinity });
       await this.pool.run<SearchWorkerMessage>(jobs, (message, i, control) => earliest.onMessage(message, i, control), abort);
       const { found } = earliest;
       if (found) return !span.until || isBefore(found, span.until) ? found : null;

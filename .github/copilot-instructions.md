@@ -68,7 +68,7 @@ Strict TypeScript: no `any`, no non-null `!`, no `@ts-ignore`, no
 ## Performance (ADR 0009)
 
 - Never `readFile`/`readFileSync` the user's file; never `split("\n")` more
-  than a chunk; never store all hits (`HitStore`, `queryHitsRange`).
+  than a chunk; never store the hits (`HitCounts`, `queryHitsRange`).
 - Scans run in workers from one pool (`WorkerPool`, threads kept 20 s
   between jobs), one per core, on ranges aligned on index anchors; Replace
   All runs in a worker that returns the new file's anchors; typed arrays

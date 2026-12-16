@@ -60,7 +60,7 @@ export class ReplaceAll {
       if (outcome.changed) {
         // The hits, the undo steps and whatever the webview sent meanwhile
         // describe the previous content.
-        session.hits = undefined;
+        session.hitCounts = undefined;
         session.overlayEpoch++;
         session.rev++;
       }

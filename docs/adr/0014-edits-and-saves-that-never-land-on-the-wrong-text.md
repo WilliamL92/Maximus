@@ -1,6 +1,7 @@
 # 0014: Edits and saves that never land on the wrong text
 
-- Status: Accepted (2026-12-10)
+- Status: Accepted (2026-12-10); item 8 superseded by
+  [0019](0019-search-counts-hits-and-reads-them-again.md)
 - Scope: this repo; extends ADR 0009
 
 ## Context

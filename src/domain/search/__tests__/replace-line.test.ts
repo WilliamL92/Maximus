@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { defaultMaxHits } from "../hit-limit";
 import { InvalidRegexError, replaceMatcher, workerRegex } from "../matcher";
 import { compileReplacement, replacementTemplate } from "../replace-line";
 
@@ -71,13 +70,5 @@ describe("compileReplacement", () => {
   it("keeps a literal replacement's dollars", () => {
     expect(fillFirst("the end", /end/, replacementTemplate("$&$1$$", false))).toBe("the $&$1$$");
     expect(replacementTemplate("$1", true)).toBe("$1");
-  });
-});
-
-describe("defaultMaxHits", () => {
-  it("takes about an eighth of the memory, within 16 M and 268 M hits", () => {
-    expect(defaultMaxHits(0)).toBe(1 << 24);
-    expect(defaultMaxHits(16 * 2 ** 30)).toBe(Math.floor((16 * 2 ** 30) / 80));
-    expect(defaultMaxHits(2 ** 45)).toBe(1 << 28);
   });
 });

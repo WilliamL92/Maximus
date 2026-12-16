@@ -2,23 +2,12 @@ import { AbortError, AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { EditOverlay } from "../../domain/overlay/EditOverlay";
 import { applyToVirtualRange } from "../../domain/overlay/virtual-lines";
-import { HitStore } from "../../domain/search/HitStore";
-import { ReplaceQuery, SearchQuery } from "../../protocol/WebviewRequest";
+import { ReplaceQuery } from "../../protocol/WebviewRequest";
 import { OverlayWriter, SaveOptions, SaveOutcome } from "../ports/DocumentWriters";
 import { FileIdentity, FileProbe, FileStat } from "../ports/FileProbe";
 import { IndexBuilder, IndexProgress } from "../ports/IndexBuilder";
 import { ReplaceEngine, ReplaceHooks, ReplaceOutcome } from "../ports/ReplaceEngine";
-import { SearchEngine, SearchListener } from "../ports/SearchEngine";
 import { MemoryFile } from "./fakes";
-
-export function storeOf(lines: number[], truncated = false): HitStore {
-  const store = new HitStore();
-  const count = lines.length;
-  store.appendBatch(0, { lines: Uint32Array.from(lines), cols: new Uint32Array(count), lens: new Uint16Array(count).fill(2), count });
-  store.seal();
-  store.truncated = truncated;
-  return store;
-}
 
 /** The file's digest is its text: another text is another file. */
 export class FakeProbe implements FileProbe {
@@ -116,19 +105,5 @@ export class FakeReplaceEngine implements ReplaceEngine {
     this.file.mtimeMs++;
     this.file.indexInto(target.index);
     return { replacements, changed: true };
-  }
-}
-
-/** Finds the lines holding the query, unless `run` decides. */
-export class FakeSearchEngine implements SearchEngine {
-  readonly queries: Array<SearchQuery & { workers: number }> = [];
-  run?: (listener: SearchListener, abort: AbortFlag) => Promise<HitStore>;
-
-  constructor(private readonly file: MemoryFile) {}
-
-  async search(_file: unknown, query: SearchQuery & { workers: number }, listener: SearchListener, abort: AbortFlag): Promise<HitStore> {
-    this.queries.push(query);
-    if (this.run) return this.run(listener, abort);
-    return storeOf(this.file.lines.flatMap((line, i) => (line.includes(query.query) ? [i] : [])));
   }
 }

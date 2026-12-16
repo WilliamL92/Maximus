@@ -12,18 +12,18 @@ describe("PoolRun", () => {
     const run = pool
       .run(jobs(2), (message: WorkerReply, index: number, control: WorkerControl) => {
         heard.push(`${index}:${message.type}`);
-        if (index === 0 && message.type === "hits") control.stopAll();
+        if (index === 0 && message.type === "progress") control.stopAll();
       })
       .then(() => (finished = true));
-    threads[0].reply("hits");
+    threads[0].reply("progress");
     expect(threads[1].stopRaised()).toBe(true);
-    threads[1].reply("hits");
+    threads[1].reply("progress");
     threads[0].reply("stopped");
     await settle();
     expect(finished).toBe(false);
     threads[1].reply("stopped");
     await run;
-    expect(heard).toEqual(["0:hits"]);
+    expect(heard).toEqual(["0:progress"]);
   });
 
   it("fails with the job's own error, and keeps the thread", async () => {

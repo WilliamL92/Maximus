@@ -31,8 +31,8 @@ describe.each(languages)("the bars in %s", (language) => {
     receive({ type: "hitNav", requestId: posted("queryHitNav").requestId, hit, total: 12_345_678 });
     const position = formatText(text.hitPosition, count(1_234), count(12_345_678));
     expect(await overflowsNow(language, [position])).toEqual([]);
-    receive({ type: "searchDone", requestId, totalHits: 268_435_456, truncated: true });
-    expect(await overflowsNow(language, [formatText(text.found, `${count(268_435_456)}+`)])).toEqual([]);
+    receive({ type: "searchDone", requestId, totalHits: 9_876_543_210 });
+    expect(await overflowsNow(language, [formatText(text.hitPosition, count(1_234), count(9_876_543_210))])).toEqual([]);
   });
 
   it("shows no results", async () => {

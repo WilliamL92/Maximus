@@ -58,7 +58,7 @@ export class SaveDocument {
     const { session } = this.context;
     if (!session.overlay.isDirty()) return;
     session.post({ type: "saveStart", totalBytes: session.index.totalBytes });
-    const release: { done: boolean; interrupted?: SearchJob } = { done: false };
+    const release: { done: boolean; again?: SearchJob } = { done: false };
     try {
       await this.disk.beforeSave();
       const outcome = await this.parts.writer.save(session.filePath, session.overlay, session.index, this.options(release));
@@ -67,16 +67,18 @@ export class SaveDocument {
       session.overlayEpoch++;
       await this.refreshIndex(outcome);
     } catch (error) {
-      if (release.done) await this.parts.files.reacquire(release.interrupted);
+      if (release.done) await this.parts.files.reacquire(release.again);
       session.post({ type: "saveError", message: describeWrite(this.context, error) });
       throw error;
     }
-    if (release.done) await this.parts.files.reacquire(release.interrupted);
+    if (release.done) await this.parts.files.reacquire(release.again);
+    // Written in place, the file was never released: its search runs again all the same.
+    else await this.parts.files.searchAgain();
     // The same revision: the document reads exactly as before, from disk.
     session.post({ type: "saved", totalLines: session.index.totalLines, totalBytes: session.index.totalBytes, rev: session.rev, seen: session.editsSeen });
   }
 
-  private options(release: { done: boolean; interrupted?: SearchJob }): SaveOptions {
+  private options(release: { done: boolean; again?: SearchJob }): SaveOptions {
     const { session, settings } = this.context;
     const gate = new PermilleGate();
     return {
@@ -85,7 +87,7 @@ export class SaveDocument {
       },
       beforeCommit: async () => {
         release.done = true;
-        release.interrupted = await this.parts.files.release();
+        release.again = await this.parts.files.release();
       },
       durable: settings.durableSave(),
     };

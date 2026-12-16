@@ -1,5 +1,5 @@
 import { isLineBound } from "../../domain/search/line-bound-regex";
-import { HitBatcher } from "./hit-batcher";
+import { HitSink } from "./hit-sinks";
 
 function lineText(text: string, start: number, feed: number): string {
   let end = feed === -1 ? text.length : feed;
@@ -22,7 +22,7 @@ export class RegexLines {
 
   constructor(
     pattern: { source: string; flags: string },
-    private readonly hits: HitBatcher,
+    private readonly hits: HitSink,
   ) {
     this.regex = new RegExp(pattern.source, pattern.flags);
     this.finder = isLineBound(pattern.source) ? new RegExp(pattern.source, `${pattern.flags}m`) : null;

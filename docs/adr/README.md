@@ -4,7 +4,7 @@ Why the code is the way it is. One file per decision, numbered, never
 rewritten: when a decision changes, a new ADR supersedes it and both link to
 each other. Numbers 0001 to 0008 and 0013 are the decisions of the
 prepaChess engineering standard, with the same numbers; 0009 to 0012 and
-0014 to 0018 are this repo's own.
+0014 to 0019 are this repo's own.
 
 | # | Decision | Status |
 |---|----------|--------|
@@ -26,6 +26,7 @@ prepaChess engineering standard, with the same numbers; 0009 to 0012 and
 | [0016](0016-workers-come-from-a-pool.md) | Workers come from a pool, and stop when asked | Accepted 2026-12-11 |
 | [0017](0017-the-readme-shows-measured-speed.md) | The README shows measured speed, measured again with the code | Accepted 2026-12-11 |
 | [0018](0018-a-rewrite-clones-the-file-where-it-can.md) | A rewrite clones the file where the file system can | Accepted 2026-12-11 |
+| [0019](0019-search-counts-hits-and-reads-them-again.md) | A search counts its hits and reads them again where they are needed | Accepted 2026-12-16 |
 
 ## Writing one
 

@@ -41,7 +41,6 @@ describe("SearchResults", () => {
     h.state.search.hits.fill(0, 100, []);
     h.editor.receive({ type: "searchDone", requestId: h.state.search.searchId, totalHits: 3 });
     expect(h.search.count).toBe(formatText(webviewText.found, "3"));
-    expect(h.search.title).toBe("");
     expect(h.host.posted).toEqual([
       { type: "queryHitNav", requestId: h.state.search.navId, direction: "first", currentIndex: -1 },
       { type: "queryHitsRange", requestId: h.state.search.rangeId, lineFrom: 0, lineTo: 112 },
@@ -71,19 +70,32 @@ describe("SearchResults", () => {
     expect(h.state.anchors.anchorLine).toBe(700);
     expect(h.host.posted[h.host.posted.length - 1]).toMatchObject({ type: "queryHitsRange", lineFrom: 593, lineTo: 807 });
     h.editor.receive({ type: "hitNav", requestId: h.state.search.navId, hit: null, total: 5000 });
-    expect([h.state.search.current, h.search.count]).toEqual([null, webviewText.noResults]);
+    expect([h.state.search.current, h.search.count]).toEqual([null, formatText(webviewText.found, (5000).toLocaleString())]);
+    h.editor.receive({ type: "hitNav", requestId: h.state.search.navId, hit: null, total: 0 });
+    expect([h.state.search.totalHits, h.search.count]).toEqual([0, webviewText.noResults]);
   });
 
-  it("marks with a + a count the host stopped collecting at", () => {
+  it("keeps the view where it is when the host counts again after the file changed", () => {
     const h = searching();
-    h.editor.receive({ type: "searchDone", requestId: h.state.search.searchId, totalHits: 5000, truncated: true });
-    expect(h.search.count).toBe(formatText(webviewText.found, `${(5000).toLocaleString()}+`));
-    expect(h.search.title).toBe(webviewText.tooManyHits);
-    const hit = { line: 3, column: 0, length: 4, index: 0 };
+    const searchId = h.state.search.searchId;
+    h.editor.receive({ type: "searchDone", requestId: searchId, totalHits: 5000 });
+    const hit = { line: 700, column: 2, length: 4, index: 1499 };
     h.editor.receive({ type: "hitNav", requestId: h.state.search.navId, hit, total: 5000 });
-    expect(h.search.count).toBe(formatText(webviewText.hitPosition, "1", `${(5000).toLocaleString()}+`));
-    h.editor.search.run();
-    h.editor.receive({ type: "searchDone", requestId: h.state.search.searchId, totalHits: 2 });
-    expect([h.search.count, h.search.title]).toEqual([formatText(webviewText.found, "2"), ""]);
+    h.host.clear();
+    h.editor.receive({ type: "searchDone", requestId: searchId, totalHits: 4000 });
+    expect(h.state.search.current).toEqual(hit);
+    expect(h.search.count).toBe(formatText(webviewText.hitPosition, (1500).toLocaleString(), (4000).toLocaleString()));
+    expect(h.host.posted.map((message) => message.type)).toEqual(["queryHitsRange"]);
+    h.editor.receive({ type: "searchDone", requestId: searchId, totalHits: 1000 });
+    expect([h.state.search.current, h.search.count]).toEqual([null, formatText(webviewText.found, (1000).toLocaleString())]);
+  });
+
+  it("drops the answers still on their way once the search is closed", () => {
+    const h = searching();
+    const { searchId } = h.state.search;
+    h.editor.search.close();
+    h.host.clear();
+    h.editor.receive({ type: "searchDone", requestId: searchId, totalHits: 3 });
+    expect([h.host.posted, h.state.search.totalHits]).toEqual([[], 0]);
   });
 });

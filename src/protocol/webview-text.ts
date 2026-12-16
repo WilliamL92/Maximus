@@ -26,7 +26,6 @@ export const webviewText = {
   found: "{0} found",
   noResults: "No results",
   hitPosition: "{0} / {1}",
-  tooManyHits: "Too many results: only the first ones are listed.",
   waitingForIndexing: "Waiting for indexing…",
   replacePlaceholder: "Replace with…",
   replaceAll: "Replace All",

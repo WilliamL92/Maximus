@@ -2,7 +2,7 @@ import { AbortFlag } from "../../domain/cancel/AbortFlag";
 import { SparseLineIndex } from "../../domain/index/SparseLineIndex";
 import { EditOverlay } from "../../domain/overlay/EditOverlay";
 import { BackupFile } from "../../domain/overlay/backup-file";
-import { HitStore } from "../../domain/search/HitStore";
+import { HitCounts } from "../../domain/search/HitCounts";
 import { HostEvent } from "../../protocol/HostEvent";
 import { FileIdentity } from "../ports/FileProbe";
 import { LineReader, LineReaderFactory } from "../ports/LineReader";
@@ -11,8 +11,8 @@ import { FileGate } from "./FileGate";
 import { SearchJob } from "./SearchJob";
 import { TaskQueue } from "./TaskQueue";
 
-/** Ctrl+D searching the file past the lines the webview holds. */
-export interface FindJob {
+/** A read of the file in the workers, which a rename stops and waits for. */
+export interface FileRead {
   readonly abort: AbortFlag;
   done: Promise<void>;
 }
@@ -27,9 +27,10 @@ export class DocumentSession {
   /** Stops indexing, searching and replacing once the document closes. */
   readonly lifetime = new AbortFlag();
   reader?: LineReader;
-  hits?: HitStore;
+  hitCounts?: HitCounts;
   search?: SearchJob;
-  find?: FindJob;
+  find?: FileRead;
+  readonly hitReads = new Set<FileRead>();
   channel?: WebviewChannel;
   disposed = false;
   /** The file the index describes; out of date while `identityJob` runs. */
@@ -69,6 +70,8 @@ export class DocumentSession {
 
   cancelSearch(): void {
     this.search?.abort.abort();
+    this.hitCounts = undefined;
+    for (const read of this.hitReads) read.abort.abort();
   }
 
   originalTotal(): number {
@@ -113,7 +116,6 @@ export class DocumentSession {
     this.lifetime.abort();
     this.cancelSearch();
     this.find?.abort.abort();
-    this.hits = undefined;
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.reader?.close().catch(() => undefined);
     this.gate.open();

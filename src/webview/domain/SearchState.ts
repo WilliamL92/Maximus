@@ -5,8 +5,8 @@ import { HitWindow, LineHit } from "./HitWindow";
  *  ids that tell a late answer from the one awaited. */
 export class SearchState {
   totalHits = 0;
-  /** The host stopped collecting hits: there are more than it lists. */
-  truncated = false;
+  /** Started here and not done yet; a search done while not active is the
+   *  host counting again after the file changed. */
   active = false;
   /** Asked for before the index was ready; runs once it is. */
   pending = false;
@@ -24,11 +24,14 @@ export class SearchState {
     return this.current !== null && this.current.index === hit.index;
   }
 
+  /** Answers still on their way are dropped: no request has id 0. */
   reset(): void {
     this.totalHits = 0;
-    this.truncated = false;
     this.current = null;
     this.hits.clear();
     this.active = false;
+    this.searchId = 0;
+    this.rangeId = 0;
+    this.navId = 0;
   }
 }

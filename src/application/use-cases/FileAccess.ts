@@ -49,31 +49,25 @@ export class FileAccess {
   }
 
   /** Gives back every handle on the file, right before a temporary file is
-   *  renamed over it; reads wait until `reacquire`. Returns the search it
-   *  cut short, if any. */
+   *  renamed over it; reads wait until `reacquire`. Returns the search to
+   *  run again on the new content. */
   async release(): Promise<SearchJob | undefined> {
     const { session } = this.context;
     session.gate.close();
     if (session.identityJob) await session.identityJob;
-    const job = session.search;
-    let interrupted: SearchJob | undefined;
-    if (job && job.started && !job.finished) {
-      interrupted = job;
-      job.abort.abort();
-      await job.done;
-    }
+    const again = await this.stopSearch();
     // A Ctrl+D search answers that it found nothing: it can be asked again.
-    const find = session.find;
-    find?.abort.abort();
-    await find?.done;
+    const reads = [session.find, ...session.hitReads];
+    for (const read of reads) read?.abort.abort();
+    await Promise.all(reads.map((read) => read?.done));
     await session.closeReader();
-    return interrupted;
+    return again;
   }
 
-  /** Once the index matches the file again. A search cut short by the
-   *  rename starts over on the new content, under the same request id:
-   *  the webview just sees it finish. */
-  async reacquire(resume?: SearchJob): Promise<void> {
+  /** Once the index matches the file again. The search shown, cut short or
+   *  done, runs again on the new content under the same request id: the
+   *  webview sees it finish and keeps its place. */
+  async reacquire(again?: SearchJob): Promise<void> {
     const { session } = this.context;
     try {
       if (!session.disposed && !session.reader) await session.openReader();
@@ -82,20 +76,42 @@ export class FileAccess {
     }
     void this.refreshIdentity();
     session.gate.open();
-    if (resume && !session.disposed && session.search === resume) this.search.start(resume.query, resume.requestId);
+    this.runAgain(again);
+  }
+
+  /** The file changed in place: the search shown counts it again. */
+  async searchAgain(): Promise<void> {
+    this.runAgain(await this.stopSearch());
+  }
+
+  /** The search shown, stopped if it still runs; none once the webview
+   *  dropped it. */
+  private async stopSearch(): Promise<SearchJob | undefined> {
+    const job = this.context.session.search;
+    if (!job || !job.started || job.abort.aborted) return undefined;
+    if (!job.finished) {
+      job.abort.abort();
+      await job.done;
+    }
+    return job;
+  }
+
+  private runAgain(job?: SearchJob): void {
+    const { session } = this.context;
+    if (job && !session.disposed && session.search === job) this.search.start(job.query, job.requestId);
   }
 
   /** Rebuilds the index from what the file holds now. */
   async reloadIndex(): Promise<void> {
     const { session } = this.context;
-    const interrupted = await this.release();
+    const again = await this.release();
     session.rev++;
     try {
       await this.buildIndex();
       session.lineEpoch++;
-      session.hits = undefined;
+      session.hitCounts = undefined;
     } finally {
-      await this.reacquire(interrupted);
+      await this.reacquire(again);
     }
   }
 }

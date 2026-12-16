@@ -33,23 +33,23 @@ export class SearchResults {
     this.parts.search.showProgress(percentOf(event.bytesRead, event.totalBytes));
   }
 
+  /** A search done while none was active is the host counting again after
+   *  the file changed: the view stays where it is. */
   onDone(event: HostEventOf<"searchDone">): void {
     const { state, text } = this.context;
     const search = state.search;
     if (event.requestId !== search.searchId) return;
+    const again = !search.active;
     search.active = false;
     search.totalHits = event.totalHits;
-    search.truncated = event.truncated === true;
-    if (search.totalHits === 0) {
-      this.parts.view.setCount(text.noResults);
-      search.current = null;
-    } else {
-      this.parts.view.setCount(formatText(text.found, this.total()));
-      this.parts.view.setCountTitle(this.countTitle());
+    if (search.current && search.current.index >= search.totalHits) search.current = null;
+    if (search.totalHits === 0) this.parts.view.setCount(text.noResults);
+    else {
+      this.showCount();
       // Ranges asked for while the search ran came back empty: drop them, or
       // the window looks loaded and the first hit is never highlighted.
       search.hits.forget();
-      this.parts.search.navigate("first");
+      if (!again) this.parts.search.navigate("first");
       this.parts.hitLoader.request(true);
     }
     this.parts.search.hideProgress();
@@ -68,25 +68,20 @@ export class SearchResults {
     const search = state.search;
     if (event.requestId !== search.navId) return;
     const hit = event.hit;
-    if (!hit) {
-      search.current = null;
-      this.parts.view.setCount(text.noResults);
-      return;
-    }
     search.current = hit;
-    const position = formatText(text.hitPosition, (hit.index + 1).toLocaleString(), this.total(event.total));
-    this.parts.view.setCount(position);
-    this.parts.view.setCountTitle(this.countTitle());
+    search.totalHits = event.total;
+    if (event.total === 0) this.parts.view.setCount(text.noResults);
+    else this.showCount();
+    if (!hit) return;
     this.parts.scroll.jumpToLine(hit.line);
     this.parts.hitLoader.request(true);
   }
 
-  /** A "+" says the host stopped collecting hits: there are more. */
-  private total(count = this.context.state.search.totalHits): string {
-    return `${count.toLocaleString()}${this.context.state.search.truncated ? "+" : ""}`;
-  }
-
-  private countTitle(): string {
-    return this.context.state.search.truncated ? this.context.text.tooManyHits : "";
+  /** The current hit's rank, or how many there are without one. */
+  private showCount(): void {
+    const { state, text } = this.context;
+    const { current, totalHits } = state.search;
+    const total = totalHits.toLocaleString();
+    this.parts.view.setCount(current ? formatText(text.hitPosition, (current.index + 1).toLocaleString(), total) : formatText(text.found, total));
   }
 }

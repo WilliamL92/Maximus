@@ -40,9 +40,9 @@ export type HostEvent =
     } & Revision)
   | { type: "searchCount"; requestId: number; count: number }
   | { type: "searchProgress"; requestId: number; bytesRead: number; totalBytes: number }
-  | { type: "searchDone"; requestId: number; totalHits: number; truncated?: boolean }
+  | { type: "searchDone"; requestId: number; totalHits: number }
   | { type: "hitsRange"; requestId: number; lineFrom?: number; lineTo?: number; hits: HitView[] }
-  | { type: "hitNav"; requestId: number; hit: HitView | null; total: number; truncated?: boolean }
+  | { type: "hitNav"; requestId: number; hit: HitView | null; total: number }
   /** The answer to `findNext`; null when there is no other match. */
   | { type: "nextMatch"; requestId: number; match: { line: number; col: number; length: number } | null }
   | { type: "copied"; requestId: number; outcome: CopyOutcome }

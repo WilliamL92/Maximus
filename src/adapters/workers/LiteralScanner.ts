@@ -5,7 +5,7 @@ import { LineCursor } from "../bytes/LineCursor";
 import { NeedleFinder, needleFinder } from "../bytes/NeedleFinder";
 import { ScanBuffer } from "../bytes/ScanBuffer";
 import { utf16Units, utf8SplitPoint } from "../bytes/utf8-bytes";
-import { HitBatcher } from "./hit-batcher";
+import { HitSink } from "./hit-sinks";
 import { ScanRange, SearchProgress } from "./scan-range";
 import { threadBuffer } from "./thread-buffers";
 
@@ -40,7 +40,7 @@ export class LiteralScanner {
 
   constructor(
     private readonly query: LiteralQuery,
-    private readonly hits: HitBatcher,
+    private readonly hits: HitSink,
   ) {
     this.needle = query.needle;
     this.finder = needleFinder(query.needle, query.caseInsensitive);

@@ -8,7 +8,6 @@ export class FakeSearchView implements SearchView {
   withReplace = false;
   input: SearchQuery = { query: "", isRegex: false, caseSensitive: false, wholeWord: false };
   count = "";
-  title = "tip";
   progress: Shown | null = null;
 
   open(withReplace: boolean): void {
@@ -31,10 +30,6 @@ export class FakeSearchView implements SearchView {
 
   setCount(text: string): void {
     this.count = text;
-  }
-
-  setCountTitle(title: string): void {
-    this.title = title;
   }
 
   showProgress(percent: number, label: string): void {

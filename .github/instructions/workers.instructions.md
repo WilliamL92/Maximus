@@ -30,18 +30,18 @@ the host side is `WorkerIndexBuilder`, `WorkerSearchEngine`,
   `threadBuffer("read", size)` and write from `threadBuffer("write",
   size)`; the scanners slide a window over theirs (`ScanBuffer`), keeping
   only the unfinished line. Buffers transferred to the host are allocated
-  fresh for the next batch (`hit-batcher.ts`).
+  fresh for each job (`hit-sinks.ts`).
 - **Transferables**: post typed arrays with `[array.buffer]` as the second
   argument of `postMessage`. Never touch a buffer after transferring it.
-- **Batch size**: 16,384 hits (`hit-batcher.ts`: lines `Uint32Array`, or
-  `Float64Array` past 4 billion lines; columns `Uint32Array`; lengths
-  `Uint16Array`), appended to `HitStore` as they come, until the hit limit
-  (`hit-limit.ts`) stops the search.
-- **First hit mode** (`SearchJob.first`, for Ctrl+D): `FirstHit` skips the
-  hits before `first`, sends the first one at once and throws
-  `FirstHitFound`, which `runSearchJob` catches to end as `done`. The host
-  (`WorkerMatchFinder`) reads the first 16 MB with one worker, then shares
-  the rest as a search does and keeps the first hit of the earliest range.
+- **Counts, not hits** (`hit-sinks.ts`, ADR 0019): a search job counts the
+  hits of each anchor block of its range (`BlockCounter`) and ends with one
+  `Float64Array`; its progress messages carry its running count. A job
+  given a `pick` (`HitPicker`) returns at most `max` hits after `from` and
+  `skip`, before `untilLine`, and throws `PickComplete` once it has them.
+- **Ctrl+D** picks one hit (`max: 1`) from the caret: `runSearchJob`
+  catches `PickComplete` to end as `done`. The host (`WorkerMatchFinder`)
+  reads the first 16 MB with one worker, then shares the rest as a search
+  does and keeps the first hit of the earliest range.
 - **Range boundaries** come from the host, aligned on line starts by the
   sparse index. Do not re-align.
 - **Counting `\n`**: `countNewlines` (`bytes/newline-scan.ts`, four bytes per

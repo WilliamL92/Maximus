@@ -58,7 +58,6 @@
   "This change can no longer be undone or redone: the file was saved or reloaded since.": "この変更は元に戻すこともやり直すこともできなくなりました。その後、ファイルが保存されたか再読み込みされました。",
   "This edit could not be applied (invalid or too large).": "この編集は適用できませんでした（無効か、大きすぎます）。",
   "This line is too long to be edited here (it is displayed truncated). It was left unchanged.": "この行は長すぎるため、ここでは編集できません（切り詰めて表示されています）。行は変更されていません。",
-  "Too many results: only the first ones are listed.": "結果が多すぎるため、最初の結果だけを表示しています。",
   "Undo failed: {0}": "元に戻せませんでした：{0}",
   "Unexpected end of file while saving: the file changed on disk. The original file is unchanged.": "保存中に予期せずファイルの終わりに達しました。ディスク上のファイルが変更されています。元のファイルは変更されていません。",
   "Unknown error": "不明なエラー",

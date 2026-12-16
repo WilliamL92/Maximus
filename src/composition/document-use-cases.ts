@@ -47,7 +47,7 @@ export function buildUseCases(context: EditorContext, ports: HostPorts): Documen
     editRange: new EditRange(context, tools, editLine),
     replies,
     runSearch,
-    queryHits: new QueryHits(session),
+    queryHits: new QueryHits(context, ports.searchEngine),
     findNext: new FindNext(context, ports.matchFinder, tools.lines),
     copyText: new CopyText(session, { clipboard: ports.clipboard, mark: ports.cutMark }),
     replaceAll: new ReplaceAll(context, { engine: ports.replaceEngine, confirmation: ports.confirmation }, files),

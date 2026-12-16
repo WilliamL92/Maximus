@@ -15,7 +15,8 @@ import { RunSearch } from "../use-cases/RunSearch";
 import { SaveDocument } from "../use-cases/SaveDocument";
 import { UndoRecorder } from "../use-cases/UndoRecorder";
 import { FakeMatchFinder } from "./fake-match-finder";
-import { FakeIndexBuilder, FakeProbe, FakeReplaceEngine, FakeSearchEngine, FakeWriter } from "./fake-ports";
+import { FakeIndexBuilder, FakeProbe, FakeReplaceEngine, FakeWriter } from "./fake-ports";
+import { FakeSearchEngine } from "./fake-search-engine";
 import { openSession } from "./fakes";
 
 /** A document with every use case wired to fakes, as the composition root
@@ -66,7 +67,7 @@ export async function wiredSession(lines: string[], fresh = false) {
     editRange: new EditRange(context, tools, editLine),
     replies,
     runSearch,
-    queryHits: new QueryHits(session),
+    queryHits: new QueryHits(context, fakes.searchEngine),
     findNext: new FindNext(context, fakes.matchFinder, tools.lines),
     copyText: new CopyText(session, { clipboard: { writeText: async (text) => void fakes.clipboard.push(text) }, mark: "…" }),
     replaceAll: new ReplaceAll(context, { engine: fakes.replaceEngine, confirmation }, files),

@@ -1,3 +1,4 @@
+import { HitPick } from "../../application/ports/SearchEngine";
 import { LineMarks } from "../../domain/index/line-marks";
 import { TempAttrs } from "../fs/temp-attrs";
 import { StopSignal } from "./stop-signal";
@@ -27,10 +28,18 @@ export interface SearchJob extends ByteSegment {
   isRegex: boolean;
   regexSource?: string;
   regexFlags?: string;
-  /** Line numbers may not fit in 32 bits: more than 4 billion lines. */
-  wideLines: boolean;
-  /** Ctrl+D: only the first hit at or after this point, sent at once. */
-  first?: { line: number; col: number };
+  /** The hits to send back; without it, those of each anchor's block are
+   *  counted instead. */
+  pick?: Omit<HitPick, "blocks">;
+}
+
+/** The hits a pick kept, in file order: lines, UTF-16 columns, lengths. */
+export interface PickedBatch {
+  before: number;
+  count: number;
+  lines: Float64Array;
+  cols: Float64Array;
+  lens: Float64Array;
 }
 
 /** A job that failed; the system error code is kept for the message the
@@ -43,9 +52,8 @@ export type IndexWorkerMessage =
   | JobFailure;
 
 export type SearchWorkerMessage =
-  | { type: "progress"; bytesProcessed: number }
-  | { type: "hits"; workerId: number; count: number; lines: Uint32Array | Float64Array; cols: Uint32Array; lens: Uint16Array }
-  | { type: "done" }
+  | { type: "progress"; bytesProcessed: number; found: number }
+  | { type: "done"; blocks?: Float64Array; picked?: PickedBatch }
   | JobFailure;
 
 /** A Replace All: the literal engine works on bytes, the regex engine on

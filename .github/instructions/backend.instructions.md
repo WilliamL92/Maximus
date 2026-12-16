@@ -31,8 +31,9 @@ operation is delegated to `worker_threads` or bounded by streamed chunks.
 - No JS regex over large volumes on the main thread: it runs in the search
   worker (`adapters/workers/RegexScanner.ts`).
 - `Buffer.indexOf(needle)` over any byte-by-byte JS loop.
-- Hits live in `HitStore` (typed arrays, 10 bytes a hit), never a `Hit[]`:
-  read through `hitsInRange` and `at`, navigate with `navigateHits`.
+- A search keeps counts, never hits: `HitCounts`, a total per index block,
+  and `SearchEngine.pick` reads the hits again where they are asked for;
+  navigate with `navigateHits` (ADR 0019).
 - **One queue per document**: edits, undo, redo, save, Save As, revert and
   Replace All run in the session's `TaskQueue`, in order; never run one
   beside it. A rename happens only between `FileAccess.release` and

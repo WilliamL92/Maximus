@@ -1,17 +1,16 @@
 import { closeSync, openSync } from "node:fs";
-import { HitChunk } from "../../domain/search/HitStore";
-import { FirstHit, FirstHitFound, HitBatcher } from "./hit-batcher";
+import { BlockCounter, HitPicker, HitSink, PickComplete } from "./hit-sinks";
 import { LiteralScanner } from "./LiteralScanner";
 import { RegexScanner } from "./RegexScanner";
 import { SearchProgress } from "./scan-range";
 import { JobChannel, JobResult, SearchJob } from "./worker-jobs";
 
 /** Searches the job's range, which starts on a line start: the job never
- *  looks outside it. */
+ *  looks outside it. It counts the hits of each anchor's block, or keeps
+ *  those its pick asks for. */
 export function runSearchJob(job: SearchJob, channel: JobChannel): JobResult {
-  const send = (batch: HitChunk, transfer: ArrayBuffer[]): void => channel.post({ type: "hits", workerId: job.workerId, ...batch }, transfer);
-  const hits = job.first ? new FirstHit(job.first, job.wideLines, send) : new HitBatcher(job.wideLines, send);
-  const progress = new SearchProgress((bytesProcessed) => channel.post({ type: "progress", bytesProcessed }), channel.stop);
+  const hits: HitSink = job.pick ? new HitPicker(job.pick) : new BlockCounter(job.marks.lines);
+  const progress = new SearchProgress((bytesProcessed) => channel.post({ type: "progress", bytesProcessed, found: hits.found }), channel.stop);
   const descriptor = openSync(job.filePath, "r");
   try {
     const scanner = job.isRegex
@@ -19,10 +18,9 @@ export function runSearchJob(job: SearchJob, channel: JobChannel): JobResult {
       : new LiteralScanner(job, hits);
     scanner.scan(descriptor, job, progress);
   } catch (error) {
-    if (!(error instanceof FirstHitFound)) throw error;
+    if (!(error instanceof PickComplete)) throw error;
   } finally {
     closeSync(descriptor);
   }
-  hits.flush();
-  return { message: { type: "done" } };
+  return hits.result();
 }

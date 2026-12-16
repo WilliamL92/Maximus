@@ -58,7 +58,6 @@
   "This change can no longer be undone or redone: the file was saved or reloaded since.": "Cette modification ne peut plus être annulée ni rétablie : le fichier a été enregistré ou rechargé depuis.",
   "This edit could not be applied (invalid or too large).": "Cette modification n’a pas pu être appliquée (invalide ou trop volumineuse).",
   "This line is too long to be edited here (it is displayed truncated). It was left unchanged.": "Cette ligne est trop longue pour être modifiée ici (elle est affichée tronquée). Elle n’a pas été modifiée.",
-  "Too many results: only the first ones are listed.": "Trop de résultats : seuls les premiers sont listés.",
   "Undo failed: {0}": "Échec de l’annulation : {0}",
   "Unexpected end of file while saving: the file changed on disk. The original file is unchanged.": "Fin de fichier inattendue pendant l’enregistrement : le fichier a changé sur le disque. Le fichier d’origine n’a pas été modifié.",
   "Unknown error": "Erreur inconnue",

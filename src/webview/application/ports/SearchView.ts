@@ -6,8 +6,6 @@ export interface SearchView {
   isOpen(): boolean;
   query(): SearchQuery;
   setCount(text: string): void;
-  /** The count's tooltip; "" for none. */
-  setCountTitle(title: string): void;
   showProgress(percent: number, label: string): void;
   hideProgress(): void;
 }

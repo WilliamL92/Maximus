@@ -1,6 +1,7 @@
 # 0009: Performance invariants for huge files
 
-- Status: Accepted (2026-12-09)
+- Status: Accepted (2026-12-09); invariant 3 superseded by
+  [0019](0019-search-counts-hits-and-reads-them-again.md)
 - Scope: this repo
 
 ## Context

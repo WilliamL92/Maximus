@@ -143,7 +143,7 @@ src/
 │                   page-markup, escape-html, format-text
 ├─ domain/          Host rules, pure: index/ (SparseLineIndex, worker plan,
 │                   index patch after a save), overlay/ (EditOverlay, virtual
-│                   lines, range replacement), search/ (HitStore, matcher,
+│                   lines, range replacement), search/ (HitCounts, matcher,
 │                   navigation, line replacement), save/ (byte edits),
 │                   progress/ (throttling gates), errors/, language/
 ├─ application/     ports/, state/ (DocumentSession: one open file; its
@@ -181,9 +181,10 @@ byte ranges for line feeds and the host keeps one offset every
 `maximus.indexEveryNLines` lines. A read seeks to the nearest anchor and
 scans at most that many lines. The webview asks for the lines around its
 viewport (`requestLines`) and for the search hits on them
-(`queryHitsRange`); the hits stay on the host, 10 bytes each. Search
-workers get the anchors of their range in shared memory and count line
-feeds only from the last one before a hit (ADR 0015). Edits live in
+(`queryHitsRange`): the host keeps only a count of hits per index block
+and a worker reads the hits again from the blocks asked for (ADR 0019).
+Search workers get the anchors of their range in shared memory and count
+line feeds only from the last one before a hit (ADR 0015). Edits live in
 `EditOverlay` until a save: in place when every edited line keeps its byte
 length, otherwise a binary rewrite that copies the untouched bytes into a
 temporary file renamed over the original (a clone where the file system

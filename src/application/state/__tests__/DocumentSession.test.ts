@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AbortFlag } from "../../../domain/cancel/AbortFlag";
-import { HitStore } from "../../../domain/search/HitStore";
+import { HitCounts } from "../../../domain/search/HitCounts";
 import { openSession } from "../../__tests__/fakes";
 
 const query = { query: "a", isRegex: false, caseSensitive: false, wholeWord: false };
@@ -52,7 +52,9 @@ describe("DocumentSession", () => {
     const { session, file } = await openSession(["a"]);
     const abort = new AbortFlag();
     session.search = { abort, query, requestId: 1, done: Promise.resolve(), started: true, finished: false };
-    session.hits = new HitStore();
+    session.hitCounts = new HitCounts(new Float64Array(1), 0);
+    const read = { abort: new AbortFlag(), done: Promise.resolve() };
+    session.hitReads.add(read);
     const cleaned: string[] = [];
     session.onDispose(() => cleaned.push("timer"));
     session.gate.close();
@@ -60,7 +62,7 @@ describe("DocumentSession", () => {
     session.dispose();
     await session.gate.passed();
     await Promise.resolve();
-    expect([session.disposed, session.lifetime.aborted, abort.aborted, session.hits]).toEqual([true, true, true, undefined]);
+    expect([session.disposed, session.lifetime.aborted, abort.aborted, session.hitCounts, read.abort.aborted]).toEqual([true, true, true, undefined, true]);
     expect([cleaned, file.closed]).toEqual([["timer"], 1]);
   });
 });

@@ -42,7 +42,11 @@ const searchJob: SearchJob = {
   caseInsensitive: false,
   wholeWord: false,
   isRegex: false,
-  wideLines: false,
+};
+/** Ten blocks of 30,000 lines: 10,000 times the 22 bytes of three lines. */
+const tenBlocks = {
+  offsets: Float64Array.from({ length: 10 }, (_, k) => k * 220_000),
+  lines: Float64Array.from({ length: 10 }, (_, k) => k * 30_000),
 };
 const replaceJob = (tempPath: string): ReplaceJob => ({
   kind: "replace",
@@ -75,14 +79,31 @@ describe("pooled jobs", () => {
   });
 
   it("finds every line feed, every hit and every replacement", () => {
-    const search = channel(false);
     const index = runIndexJob(indexJob, channel(false)).message;
-    runSearchJob(searchJob, search);
+    const counted = runSearchJob(searchJob, channel(false)).message;
     const replaced = runReplaceJob(replaceJob(join(dir, "out-3.txt")), channel(false)).message;
     expect(index).toMatchObject({ type: "done", count: 300_000 });
-    const hits = search.posted.filter((message) => message.type === "hits");
-    expect(hits.reduce((sum, batch) => sum + batch.count, 0)).toBe(200_000);
+    expect(counted).toEqual({ type: "done", blocks: Float64Array.of(200_000) });
     expect(replaced).toMatchObject({ type: "done", replacements: 200_000 });
     expect(readFileSync(join(dir, "out-3.txt"), "utf8")).toBe("alpha\ngamma\nalpha gamma\n".repeat(100_000));
+  });
+
+  it("counts the hits of each anchor's block, literal or regex", () => {
+    const blocks = Float64Array.from({ length: 10 }, () => 20_000);
+    const regex = { isRegex: true, regexSource: "b.ta", regexFlags: "g" };
+    expect(runSearchJob({ ...searchJob, marks: tenBlocks }, channel(false)).message).toEqual({ type: "done", blocks });
+    expect(runSearchJob({ ...searchJob, ...regex, marks: tenBlocks }, channel(false)).message).toEqual({ type: "done", blocks });
+  });
+
+  it("keeps the hits a pick asks for, and only those", () => {
+    const pick = (from: number, skip: number, max: number, untilLine: number) =>
+      runSearchJob({ ...searchJob, pick: { from: { line: from, col: 0 }, skip, max, untilLine } }, channel(false)).message;
+    const picked = (before: number, hits: number[][]) => ({
+      type: "done",
+      picked: { before, count: hits.length, lines: Float64Array.from(hits, (hit) => hit[0]), cols: Float64Array.from(hits, (hit) => hit[1]), lens: Float64Array.from(hits, () => 4) },
+    });
+    expect(pick(4, 1, 3, Infinity)).toEqual(picked(3, [[5, 6], [7, 0], [8, 6]]));
+    expect(pick(0, 0, 2, Infinity)).toEqual(picked(0, [[1, 0], [2, 6]]));
+    expect(pick(2, 0, 5, 4)).toMatchObject({ picked: { before: 1, count: 1 } });
   });
 });

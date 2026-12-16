@@ -69,7 +69,7 @@ describe("WebviewRouter", () => {
     await router.dispatch({ type: "queryHitNav", requestId: 5, direction: "prev", currentIndex: 1.5 });
     await router.dispatch({ type: "queryHitNav", requestId: 6.5, direction: "next", currentIndex: 0 });
     expect(eventsOf(posted, "hitsRange")).toEqual([{ type: "hitsRange", requestId: 3, hits: [] }]);
-    expect(eventsOf(posted, "hitNav")).toEqual([{ type: "hitNav", requestId: 5, hit: { line: 2, column: 0, length: 2, index: 2 }, total: 3, truncated: false }]);
+    expect(eventsOf(posted, "hitNav")).toEqual([{ type: "hitNav", requestId: 5, hit: { line: 2, column: 0, length: 1, index: 2 }, total: 3 }]);
     const abort = new AbortFlag();
     session.search = { abort, query, requestId: 7, done: Promise.resolve(), started: true, finished: false };
     await router.dispatch({ type: "cancelSearch" });

@@ -19,8 +19,9 @@ the product** (ADR 0009):
 2. **No whole-file allocation.** `SparseLineIndex` keeps one offset per
    `indexEveryNLines` lines, `EditOverlay` only edited lines, the webview only
    the lines around its viewport.
-3. **`HitStore`, never `Hit[]`**: typed arrays, 10 bytes a hit; the webview
-   asks `queryHitsRange` for its visible lines only.
+3. **Counts, never hits**: a search keeps a count per index block
+   (`HitCounts`); the webview asks `queryHitsRange` for its visible lines
+   only, read again from those blocks (ADR 0019).
 4. **Transferable typed arrays** between workers and the host.
 5. **Throttled progress**: per mille or 80 ms.
 6. **Saves touch what changed**: in place when byte lengths hold, otherwise a

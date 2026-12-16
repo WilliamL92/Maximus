@@ -28,7 +28,7 @@ export class FakeThread extends EventEmitter implements ThreadLike {
     this.held = false;
   }
 
-  reply(type: "done" | "stopped" | "hits" | "progress"): void {
+  reply(type: "done" | "stopped" | "progress"): void {
     this.emit("message", { type });
   }
 

@@ -139,8 +139,9 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
 - **Replace All lock**: editing is refused and the banner shown from the
   first progress message of a confirmed Replace All; one asked for while
   the file indexes runs once the index is ready (`ReplaceController`).
-- **Too many hits**: when the host stopped collecting hits, the count reads
-  "N+" with a tooltip (`SearchResults`).
+- **Counted again**: a `searchDone` that comes while no search runs is the
+  host counting again after a save or a reload: the view and the current
+  hit stay, only the count changes (`SearchResults`).
 
 ## Words
 

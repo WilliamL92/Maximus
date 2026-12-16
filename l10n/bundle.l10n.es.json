@@ -58,7 +58,6 @@
   "This change can no longer be undone or redone: the file was saved or reloaded since.": "Este cambio ya no se puede deshacer ni rehacer: el archivo se guardó o se volvió a cargar desde entonces.",
   "This edit could not be applied (invalid or too large).": "No se pudo aplicar esta edición (no válida o demasiado grande).",
   "This line is too long to be edited here (it is displayed truncated). It was left unchanged.": "Esta línea es demasiado larga para editarla aquí (se muestra truncada). No se ha modificado.",
-  "Too many results: only the first ones are listed.": "Demasiados resultados: solo se muestran los primeros.",
   "Undo failed: {0}": "Error al deshacer: {0}",
   "Unexpected end of file while saving: the file changed on disk. The original file is unchanged.": "Fin de archivo inesperado al guardar: el archivo cambió en el disco. El archivo original no se ha modificado.",
   "Unknown error": "Error desconocido",

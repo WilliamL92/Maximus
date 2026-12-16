@@ -32,6 +32,10 @@ each GitHub Release carries the section of its version.
 - **Fix Ctrl+D stalling on very long lines.** Selecting the next
   occurrence could take minutes when many occurrences sat on a line too
   long to be shown, or on lines you had deleted.
+- **Fix searches with hundreds of millions of results.** Every result is
+  now counted and can be reached, the last one included, and the editor
+  no longer looks stuck while a search runs. After a save, the number of
+  results is brought up to date.
 
 ## [0.1.5] - 2026-12-10
 

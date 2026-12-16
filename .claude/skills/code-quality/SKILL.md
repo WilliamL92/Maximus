@@ -29,7 +29,7 @@ security rules (`security` skill).
 | One user action over several ports | **Use case** (a **Command** with `execute`) | `SaveDocument`, `ReplaceAll`, `RunSearch` |
 | Dispatch untrusted messages | **Front Controller** over a handler map | `WebviewRouter` |
 | Throttle progress | **Strategy** | `PermilleGate`, `IntervalGate` |
-| Store hits compactly | **Repository** over typed arrays | `HitStore` |
+| Count hits without keeping them | **Value object** over a typed array | `HitCounts` |
 | Undo and redo | **Command** + **Memento** | `EditRange` snapshots the overlay; `MaximusDocument.record` hands both to VS Code |
 | Build the real adapters | **Factory** | `createHostPorts()` (`src/composition/host-ports.ts`) |
 | One file's state | **Session** object | `DocumentSession` |

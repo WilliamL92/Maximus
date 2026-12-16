@@ -1,6 +1,6 @@
 ---
 name: extension-host
-description: Use when changing what the extension host does with a file: opening and indexing, reading lines, edits and undo, search and hit navigation, Replace All, save, Save As, backups, or a message between the host and the webview. Trigger words: "index", "SparseLineIndex", "overlay", "EditOverlay", "virtual line", "undo", "save", "in place", "surgical", "Replace All", "Save As", "backup", "hot exit", "search", "hits", "HitStore", "worker", "message", "protocol", "custom editor", "provider".
+description: Use when changing what the extension host does with a file: opening and indexing, reading lines, edits and undo, search and hit navigation, Replace All, save, Save As, backups, or a message between the host and the webview. Trigger words: "index", "SparseLineIndex", "overlay", "EditOverlay", "virtual line", "undo", "save", "in place", "surgical", "Replace All", "Save As", "backup", "hot exit", "search", "hits", "HitCounts", "worker", "message", "protocol", "custom editor", "provider".
 ---
 
 # Extension host: index, overlay, search, save
@@ -12,7 +12,7 @@ skill. This is how the pieces behave.
 
 `MaximusEditorProvider.openCustomDocument` makes a `DocumentSession`: the
 file's `SparseLineIndex`, its `EditOverlay`, the open `LineReader`, the last
-search's `HitStore`, and the `WebviewChannel` of the panel showing it.
+search's `HitCounts`, and the `WebviewChannel` of the panel showing it.
 `MaximusDocument` holds the session and its use cases and is VS Code's
 handle: its `record(undo, redo, label)` puts an edit on VS Code's undo stack.
 `resolveCustomEditor` renders the page and starts `OpenDocument` without
@@ -100,14 +100,18 @@ before it can no longer be undone: the webview gets an error and reloads.
 
 ## Search and hits
 
-`RunSearch` cancels the search before it, runs `WorkerSearchEngine`, streams
-the count every 80 ms and the progress per mille, and keeps the sealed
-`HitStore`. Hits are capped by the machine's memory (`hit-limit.ts`, 16 M to
-268 M): past the cap the workers stop and `searchDone` says `truncated`.
-The webview never receives all hits: it asks `queryHitsRange` for the lines
-it shows (at most 50,000 hits a query) and `queryHitNav` (`first`, `last`,
-`next`, `prev`, `index`) to move between them. A search runs on the file on
-disk, not on unsaved edits.
+`RunSearch` cancels the search before it, runs `WorkerSearchEngine.count`,
+streams the count every 80 ms and the progress per mille, and keeps the
+`HitCounts`: the hits of each anchor block as running totals, never the
+hits themselves (ADR 0019). `QueryHits` answers `queryHitsRange` for the
+lines the webview shows (at most 50,000 hits an answer) and `queryHitNav`
+(`first`, `last`, `next`, `prev`, `index`) through
+`WorkerSearchEngine.pick`, which searches again only the blocks that hold
+them. The latest question of each kind wins, and a rename stops the reads
+under way (`FileRead`, `session.hitReads`). The counts belong to one index
+`generation`: after a save or a reload, `FileAccess` runs again a search
+the webview still shows, under its request id. A search runs on the file
+on disk, not on unsaved edits.
 
 Each search worker receives the index anchors of its range
 (`lineMarksWithin`, views of shared memory) and numbers its hits from the

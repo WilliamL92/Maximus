@@ -58,7 +58,6 @@
   "This change can no longer be undone or redone: the file was saved or reloaded since.": "此更改已无法撤消或重做：此后文件已被保存或重新加载。",
   "This edit could not be applied (invalid or too large).": "无法应用此编辑（无效或过大）。",
   "This line is too long to be edited here (it is displayed truncated). It was left unchanged.": "此行过长，无法在此编辑（显示时已截断）。该行未作更改。",
-  "Too many results: only the first ones are listed.": "结果过多：仅列出前面的部分结果。",
   "Undo failed: {0}": "撤消失败：{0}",
   "Unexpected end of file while saving: the file changed on disk. The original file is unchanged.": "保存时意外到达文件末尾：磁盘上的文件已更改。原文件未被更改。",
   "Unknown error": "未知错误",
