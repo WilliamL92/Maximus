@@ -13,6 +13,7 @@ import { HitLoader } from "./HitLoader";
 import { HostEventHandlers, routeHostEvent } from "./host-events";
 import { KeyboardController } from "./KeyboardController";
 import { LineHighlighter } from "./LineHighlighter";
+import { LineIndent } from "./LineIndent";
 import { LineLoader } from "./LineLoader";
 import { MultiCaretEdit } from "./MultiCaretEdit";
 import { NavigationKeys } from "./NavigationKeys";
@@ -78,7 +79,8 @@ export class Editor {
     const search = new SearchController(context, ports.search, renderer);
     const sender = new EditSender(context, { save, scroll, reload });
     const multi = new MultiCaretEdit(context, { sender, lineLoader, renderer });
-    const edit = new EditController(context, { lineLoader, caret, sender, multi, renderer });
+    const indent = new LineIndent(context, { sender, lineLoader, renderer });
+    const edit = new EditController(context, { lineLoader, caret, sender, multi, indent, renderer });
     const nextMatch = new NextMatchController(context, { view: ports.search, scroll, renderer });
     const goto = new GotoController(context, ports.goto, scroll, caret);
     const replaceParts = { view: ports.replace, searchView: ports.search, status: ports.status };

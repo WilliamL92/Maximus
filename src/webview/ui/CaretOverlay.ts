@@ -32,7 +32,7 @@ export class CaretOverlay {
       if (!head || head.line < start || head.line >= end) continue;
       const bar = document.createElement("div");
       bar.className = "caret";
-      bar.style.left = `${this.left + head.col * this.grid.charWidth}px`;
+      bar.style.left = `${this.xOf(head.line, head.col)}px`;
       bar.style.top = `${this.topOf(head.line)}px`;
       bar.style.height = `${this.heightOf(head.line)}px`;
       drawn.appendChild(bar);
@@ -43,13 +43,19 @@ export class CaretOverlay {
   private readonly drawSpan = (line: number, fromCol: number, toCol: number): void => {
     const span = document.createElement("div");
     span.className = "sel-line";
-    span.style.left = `${this.left + fromCol * this.grid.charWidth}px`;
+    const left = this.xOf(line, fromCol);
+    span.style.left = `${left}px`;
     // A collapsed span still shows: a line break or an empty line.
-    span.style.width = `${Math.max(2, (toCol - fromCol) * this.grid.charWidth)}px`;
+    span.style.width = `${Math.max(2, this.xOf(line, toCol) - left)}px`;
     span.style.top = `${this.topOf(line)}px`;
     span.style.height = `${this.heightOf(line)}px`;
     this.selection?.appendChild(span);
   };
+
+  private xOf(line: number, col: number): number {
+    const { tabs, lines } = this.state;
+    return this.left + tabs.cellOf(lines.get(line), col) * this.grid.charWidth;
+  }
 
   private indexRows(): void {
     this.rows.clear();

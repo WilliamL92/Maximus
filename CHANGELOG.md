@@ -36,6 +36,11 @@ each GitHub Release carries the section of its version.
   now counted and can be reached, the last one included, and the editor
   no longer looks stuck while a search runs. After a save, the number of
   results is brought up to date.
+- **Fix the cursor on lines with tabs.** The cursor stands on the
+  character it edits, and a click lands where you point. `Shift+Tab`
+  takes one indentation step off the lines, and `Tab` over several lines
+  indents them, as in VS Code. Tabs follow your tab size setting, in TSV
+  files too.
 
 ## [0.1.5] - 2026-12-10
 

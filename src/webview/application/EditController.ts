@@ -2,6 +2,7 @@ import { DeleteDirection, EditPlan, planDelete, planInsert } from "../domain/edi
 import { CaretController } from "./CaretController";
 import { EditorContext } from "./EditorContext";
 import { EditSender } from "./EditSender";
+import { LineIndent } from "./LineIndent";
 import { LineLoader } from "./LineLoader";
 import { MultiCaretEdit } from "./MultiCaretEdit";
 import { Renderer } from "./Renderer";
@@ -11,6 +12,7 @@ export interface EditParts {
   readonly caret: CaretController;
   readonly sender: EditSender;
   readonly multi: MultiCaretEdit;
+  readonly indent: LineIndent;
   readonly renderer: Renderer;
 }
 
@@ -44,6 +46,20 @@ export class EditController {
     if (state.sync.rangeReplyWanted) return true;
     if (state.carets.multiple) return this.parts.multi.type({ remove: direction });
     return this.apply(planDelete(direction, head, state.caret.range(), state.lines));
+  }
+
+  /** As in VS Code: Shift+Tab, or Tab over a selection of several lines,
+   *  moves the lines by a tab stop; Tab alone types a tab. */
+  tab(outdent: boolean): boolean {
+    const { state } = this.context;
+    const overLines = state.carets.all().some((caret) => {
+      const range = caret.range();
+      return range !== null && range.toLine > range.fromLine;
+    });
+    if (!outdent && !overLines) return this.insert("\t");
+    if (state.replaceLocked || !state.indexReady || !state.caret.head) return false;
+    if (state.sync.rangeReplyWanted) return true;
+    return this.parts.indent.shift(outdent ? "out" : "in");
   }
 
   private apply(plan: EditPlan): boolean {

@@ -62,7 +62,7 @@ export class NavigationKeys {
       case "Enter":
         return this.edit.insert("\n");
       case "Tab":
-        return this.edit.insert("\t");
+        return this.edit.tab(press.shiftKey);
       case "Backspace":
         return this.edit.remove("backward");
       case "Delete":

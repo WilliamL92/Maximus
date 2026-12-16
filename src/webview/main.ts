@@ -16,8 +16,10 @@ declare global {
 }
 
 const host = new VsCodeHost();
-const config = window[configGlobal] ?? { bufferLines: 20 };
+const config = window[configGlobal] ?? { bufferLines: 20, tabSize: 4 };
 const state = new EditorState();
+state.tabs.size = config.tabSize;
+document.documentElement.style.setProperty("--tab-size", String(config.tabSize));
 const highlighter = new LineHighlighter(HljsHighlighter.fromPage());
 const page = new Page(state, highlighter);
 const editor = new Editor(

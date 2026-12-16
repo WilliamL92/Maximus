@@ -19,6 +19,11 @@ export class VscodeSettings implements Settings {
     return section().get<number>("bufferLines", 20);
   }
 
+  /** The editor's own setting, as it applies to the file. */
+  tabSize(file: vscode.Uri): number {
+    return vscode.workspace.getConfiguration("editor", file).get<number>("tabSize", 4);
+  }
+
   durableSave(): boolean {
     return section().get<boolean>("durableSave", false) === true;
   }

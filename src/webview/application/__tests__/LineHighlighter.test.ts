@@ -10,7 +10,7 @@ describe("LineHighlighter", () => {
       '<span class="hljs-number">a</span><span class="hljs-comment">|</span><span class="hljs-string">b</span>',
     );
     highlighter.setLanguage("tsv");
-    expect(highlighter.toHtml("a\tb")).toContain("→");
+    expect(highlighter.toHtml("a\tb")).toContain('<span class="hljs-comment tab-mark">\t</span>');
   });
 
   it("escapes plain text, and any text without a highlighter", () => {

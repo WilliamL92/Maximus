@@ -5,12 +5,13 @@ export interface CurrentHit {
   isCurrent(hit: LineHit): boolean;
 }
 
-/** Colors the cells of a delimited line by turns, a tab shown as an arrow.
- *  Quotes are not parsed: a cheap pass, line by line. */
+/** Colors the cells of a delimited line by turns. Quotes are not parsed:
+ *  a cheap pass, line by line. A tab stays a tab, so the caret's tab stops
+ *  hold: the styles draw its arrow. */
 export function delimitedHtml(line: string, separator: string): string {
   const separatorHtml =
     separator === "\t"
-      ? '<span class="hljs-comment">→</span>'
+      ? '<span class="hljs-comment tab-mark">\t</span>'
       : `<span class="hljs-comment">${escapeHtml(separator)}</span>`;
   return line
     .split(separator)

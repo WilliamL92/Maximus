@@ -24,6 +24,8 @@
   flex: 1;
   padding-left: 12px;
   white-space: pre;
+  /* The caret and the pointer count the same tab stops (TabStops). */
+  tab-size: var(--tab-size, 4);
   outline: none;
   cursor: text;
   user-select: none;
@@ -31,3 +33,7 @@
   caret-color: transparent;
 }
 .content * { cursor: inherit; }
+
+/* A TSV separator: a tab like any other, an arrow drawn at its start. */
+.tab-mark { position: relative; }
+.tab-mark::before { content: "→"; position: absolute; left: 0; }

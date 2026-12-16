@@ -50,7 +50,7 @@ Maximus never replaces your default editor. It's always available via "Open With
 
 - **Select with the mouse.** Click to place the cursor, drag or `Shift+Click` to select, double-click to select a word. `Ctrl+A` selects the whole file.
 - **Select whole lines** with `Ctrl+L`, as in VS Code. It selects the cursor's line with its line break, and each press adds the next line. With several cursors, each one selects its own lines.
-- **Edit as in any editor.** Type, `Backspace`, `Delete`, `Enter` and `Tab` work as usual. Changes stay in memory until you save with `Ctrl+S`, and VS Code's undo and redo take them back.
+- **Edit as in any editor.** Type, `Backspace`, `Delete`, `Enter` and `Tab` work as usual. As in VS Code, `Tab` over a selection of several lines indents them, and `Shift+Tab` takes one indentation step off the lines under the cursors. Changes stay in memory until you save with `Ctrl+S`, and VS Code's undo and redo take them back.
 - **Copy, cut and paste** with `Ctrl+C`, `Ctrl+X` and `Ctrl+V`, or VS Code's Edit menu, as in VS Code. With nothing selected, `Ctrl+C` copies the whole line and `Ctrl+X` cuts it; a line copied that way is pasted above the cursor's line. A selection reaching lines far off screen is copied too, up to 4 MB.
 - **Select the next occurrence** with `Ctrl+D`, as in VS Code. With nothing selected, the first press selects the word under the cursor. Each press then adds the next place where the selected text appears, even far away in the file, going on from the top after the end, until every occurrence is selected. A word that `Ctrl+D` picked itself only matches whole words with the same case; text you selected yourself follows the search bar's **Aa** (match case) and **⟦W⟧** (whole word) options.
 - **Type at every cursor.** Once `Ctrl+D` has added cursors, what you type, `Backspace`, `Delete`, `Enter`, `Tab`, the arrows, `Home` and `End` act at all of them. `Escape` or a click goes back to a single cursor.
@@ -67,6 +67,7 @@ Maximus never replaces your default editor. It's always available via "Open With
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste; with nothing selected, copy or cut the whole line |
 | `Ctrl+A` | Select all |
 | `Ctrl+L` | Select the line; press again to add the next one |
+| `Tab` / `Shift+Tab` | Indent / outdent the selected lines |
 | `Double-click` | Select word |
 | `Ctrl+D` | Select the word, then add its next occurrence |
 | `Escape` | Close the open bar, or go back to a single cursor |

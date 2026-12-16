@@ -52,7 +52,9 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
    *  keep VS Code's loading screen up for the whole indexing. */
   async resolveCustomEditor(document: MaximusDocument, panel: vscode.WebviewPanel): Promise<void> {
     const { session, useCases } = document;
-    const bufferLines = this.ports.settings.bufferLines();
+    const { settings } = this.ports;
+    const bufferLines = settings.bufferLines();
+    const tabSize = settings.tabSize(document.uri);
     const mediaRoot = vscode.Uri.joinPath(this.extensionUri, "media");
     panel.webview.options = { enableScripts: true, localResourceRoots: [mediaRoot] };
     const router = new WebviewRouter(document.context, useCases);
@@ -72,7 +74,7 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     const { fileName } = session;
     const text = translateWebviewText((english) => this.ports.translator.t(english));
     const language = vscode.env.language;
-    panel.webview.html = renderPage({ webview: panel.webview, mediaRoot, fileName, bufferLines, language, text });
+    panel.webview.html = renderPage({ webview: panel.webview, mediaRoot, fileName, bufferLines, tabSize, language, text });
     void useCases.open.execute(webviewReady);
   }
 

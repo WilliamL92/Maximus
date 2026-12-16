@@ -10,7 +10,7 @@ describe("line html", () => {
 
   it("shows a tab separator as an arrow", () => {
     expect(delimitedHtml("a\tb", "\t")).toBe(
-      '<span class="hljs-number">a</span><span class="hljs-comment">→</span><span class="hljs-string">b</span>',
+      '<span class="hljs-number">a</span><span class="hljs-comment tab-mark">\t</span><span class="hljs-string">b</span>',
     );
   });
 

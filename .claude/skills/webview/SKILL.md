@@ -142,6 +142,15 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
 - **Counted again**: a `searchDone` that comes while no search runs is the
   host counting again after a save or a reload: the view and the current
   hit stay, only the count changes (`SearchResults`).
+- **Tab stops**: the rows draw a tab to the next multiple of
+  `editor.tabSize` (CSS `tab-size`, from `WebviewConfig.tabSize`), and
+  `TabStops` gives the caret, the selections and the pointer the same
+  cells. A TSV separator stays a tab, its arrow drawn by the styles.
+- **Tab and Shift+Tab** (`LineIndent`, `indent-lines.ts`): Tab over a
+  selection of several lines, and Shift+Tab, move every line the carets
+  touch by a tab stop, as in VS Code. Lines that move together go as one
+  `editRange`, a lone line as one `edit`; a line cut at 64 KiB is left
+  alone, and a block of more than 1,000 lines too.
 
 ## Words
 

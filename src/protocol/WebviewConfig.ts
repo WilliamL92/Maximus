@@ -4,6 +4,8 @@ import { WebviewText } from "./webview-text";
  *  `window[configGlobal]`. */
 export interface WebviewConfig {
   bufferLines: number;
+  /** VS Code's `editor.tabSize`: the rows' tab stops. */
+  tabSize: number;
   /** The webview's words in the user's language; English fills any gap. */
   text?: Partial<WebviewText>;
 }

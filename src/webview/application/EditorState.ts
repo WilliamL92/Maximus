@@ -4,6 +4,7 @@ import { LineCache } from "../domain/LineCache";
 import { RequestIds } from "../domain/RequestIds";
 import { ScrollGeometry } from "../domain/ScrollGeometry";
 import { SearchState } from "../domain/SearchState";
+import { TabStops } from "../domain/TabStops";
 import { ViewAnchors } from "../domain/ViewAnchors";
 import { ViewSync } from "../domain/ViewSync";
 
@@ -22,6 +23,7 @@ export class EditorState {
   readonly carets = new Carets(this.caret);
   readonly search = new SearchState();
   readonly geometry = new ScrollGeometry();
+  readonly tabs = new TabStops();
   readonly anchors = new ViewAnchors();
   readonly ids = new RequestIds();
   readonly sync = new ViewSync();
