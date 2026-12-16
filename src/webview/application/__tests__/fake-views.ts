@@ -52,6 +52,7 @@ export class FakeProgress implements ProgressView {
 
 export class FakeGotoView implements GotoView {
   opened = false;
+  focused = 0;
   input = "";
   placeholder = "";
   hint = "";
@@ -68,6 +69,10 @@ export class FakeGotoView implements GotoView {
 
   isOpen(): boolean {
     return this.opened;
+  }
+
+  focus(): void {
+    this.focused++;
   }
 
   value(): string {

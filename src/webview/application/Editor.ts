@@ -125,6 +125,7 @@ export class Editor {
       replaceDone: (event) => replace.onDone(event),
       replaceError: (event) => replace.onError(event),
       replaceCancelled: () => replace.onCancelled(),
+      openGoto: () => goto.open(),
     };
   }
 

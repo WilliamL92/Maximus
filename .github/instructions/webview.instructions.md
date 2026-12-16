@@ -92,4 +92,7 @@ by esbuild into `media/main.js` and `media/main.css`. Details in the
   stay available.
 - Go to Line runs in the webview alone: it parses `line` or `line:column`,
   centers the line through an anchor, then places the caret without
-  scrolling again.
+  scrolling again. VS Code gets every key too: `maximus.goToLine` holds
+  Ctrl+G while a Maximus editor is active and posts `openGoto` (ADR 0021).
+- Enter and Escape in a bar's field act on that bar only (`bindFieldKeys`
+  stops them): the page's key handler never sees them.

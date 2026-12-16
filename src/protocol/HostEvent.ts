@@ -56,4 +56,6 @@ export type HostEvent =
   | { type: "saveProgress"; bytesProcessed: number; totalBytes: number }
   | { type: "saveStage"; stage: "reindex" }
   | ({ type: "saved"; totalLines: number; totalBytes: number } & Revision)
-  | { type: "saveError"; message: string };
+  | { type: "saveError"; message: string }
+  /** Ctrl+G reached VS Code (`maximus.goToLine`): the Go to Line bar opens. */
+  | { type: "openGoto" };

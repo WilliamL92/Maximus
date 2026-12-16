@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
+import { GoToLineCommand } from "../adapters/vscode/GoToLineCommand";
 import { keepEditorOpen } from "../adapters/vscode/keep-editor-open";
 import { renderPage } from "../adapters/vscode/page-html";
 import { VscodeWebviewChannel } from "../adapters/vscode/VscodeWebviewChannel";
@@ -21,9 +22,9 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
   private readonly changes: DocumentChanges = new vscode.EventEmitter();
   readonly onDidChangeCustomDocument = this.changes.event as vscode.Event<vscode.CustomDocumentEditEvent<MaximusDocument>>;
 
-  static register(context: vscode.ExtensionContext): vscode.Disposable {
+  static register(context: vscode.ExtensionContext, goToLine: GoToLineCommand): vscode.Disposable {
     const pool = new WorkerPool();
-    const provider = new MaximusEditorProvider(context.extensionUri, createHostPorts(pool));
+    const provider = new MaximusEditorProvider(context.extensionUri, createHostPorts(pool), goToLine);
     const registration = vscode.window.registerCustomEditorProvider(MaximusEditorProvider.viewType, provider, {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: false,
@@ -39,6 +40,7 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly ports: HostPorts,
+    private readonly goToLine: GoToLineCommand,
   ) {}
 
   async openCustomDocument(uri: vscode.Uri, openContext: vscode.CustomDocumentOpenContext): Promise<MaximusDocument> {
@@ -67,6 +69,7 @@ export class MaximusEditorProvider implements vscode.CustomEditorProvider<Maximu
     });
     const channel = new VscodeWebviewChannel(panel.webview);
     session.channel = channel;
+    this.goToLine.follow(panel, channel);
     panel.onDidDispose(() => {
       subscription.dispose();
       // A newer panel may show the document by now.

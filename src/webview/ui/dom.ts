@@ -13,6 +13,19 @@ export function within<T extends Element>(parent: ParentNode, selector: string, 
   return element;
 }
 
+/** Enter and Escape in a bar's field act on the bar only. Go to Line moves
+ *  the focus to the text before the key reaches the page's own handler,
+ *  which would then type a line break where the caret just went. */
+export function bindFieldKeys(field: HTMLInputElement, keys: { enter(shift: boolean): void; escape(): void }): void {
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") keys.enter(event.shiftKey);
+    else if (event.key === "Escape") keys.escape();
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+}
+
 /** Inputs keep the browser's own selection and keys. */
 export function isInputElement(target: EventTarget | null): boolean {
   return target instanceof Element && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");

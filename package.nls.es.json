@@ -1,6 +1,7 @@
 {
   "description": "Abre, recorre, edita y busca en archivos de varios cientos de GB sin saturar la memoria ni el disco.",
   "command.openWith.title": "Abrir el archivo actual",
+  "command.goToLine.title": "Ir a la línea/columna…",
   "config.indexEveryNLines": "Número de líneas entre dos entradas del índice disperso.",
   "config.bufferLines": "Líneas precargadas fuera de la pantalla (arriba y abajo).",
   "config.autoOpenThresholdMB": "Tamaño de archivo (MB) a partir del cual se sugiere Maximus.",

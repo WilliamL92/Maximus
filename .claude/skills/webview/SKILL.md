@@ -88,6 +88,11 @@ are typed in `src/protocol/` (`WebviewRequest` out, `HostEvent` in).
   edit whose end lines are not loaded waits for its answer, keys swallowed
   meanwhile (`rangeReplyWanted`).
 - **Search field**: searches after a 250 ms pause in typing, at once on Enter.
+- **Keys of a bar's field**: Enter and Escape act on that bar only
+  (`bindFieldKeys` stops them), never on the text behind it. VS Code gets
+  every key the page gets: Ctrl+G is bound to `maximus.goToLine` while a
+  Maximus editor is active, which posts `openGoto`; a second opening keeps
+  what was typed (ADR 0021).
 - **Progress bars** show what the host sends, at each 0.1 %, without
   animation (ADR 0020). `FileProgress` drives the bar under the toolbar
   for the index and the save: "Done" stays 0.6 s; a save shows the bar only

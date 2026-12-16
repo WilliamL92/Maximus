@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { GoToLineCommand } from "./adapters/vscode/GoToLineCommand";
 import { MaximusEditorProvider } from "./composition/MaximusEditorProvider";
 
 async function openWithMaximus(uri?: vscode.Uri): Promise<void> {
@@ -11,6 +12,8 @@ async function openWithMaximus(uri?: vscode.Uri): Promise<void> {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  context.subscriptions.push(MaximusEditorProvider.register(context));
+  const goToLine = new GoToLineCommand();
+  context.subscriptions.push(MaximusEditorProvider.register(context, goToLine));
   context.subscriptions.push(vscode.commands.registerCommand("maximus.openWith", openWithMaximus));
+  context.subscriptions.push(vscode.commands.registerCommand(GoToLineCommand.id, () => goToLine.run()));
 }

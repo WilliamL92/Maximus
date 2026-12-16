@@ -40,6 +40,15 @@ describe("GotoController", () => {
     expect(h.lines.lastDraw).toEqual([492, 506]);
   });
 
+  it("opens when VS Code passes Ctrl+G on, keeping what was typed if open", () => {
+    const h = readyHarness(1000, numberedLines(12));
+    h.editor.receive({ type: "openGoto" });
+    expect([h.goto.opened, h.goto.input]).toEqual([true, "1"]);
+    h.goto.input = "19";
+    h.editor.receive({ type: "openGoto" });
+    expect([h.goto.opened, h.goto.input, h.goto.focused]).toEqual([true, "19", 1]);
+  });
+
   it("stays open on an invalid or empty input", () => {
     const h = readyHarness(100);
     h.editor.goto.open();

@@ -1,7 +1,7 @@
 import { ReplaceView } from "../application/ports/ReplaceView";
 import { ReplaceController } from "../application/ReplaceController";
 import { SearchController } from "../application/SearchController";
-import { byId } from "./dom";
+import { bindFieldKeys, byId } from "./dom";
 import { MiniBar } from "./MiniBar";
 
 export class ReplaceBar implements ReplaceView {
@@ -41,13 +41,6 @@ export class ReplaceBar implements ReplaceView {
 
   bind(replace: ReplaceController, search: SearchController): void {
     this.button.addEventListener("click", () => replace.run());
-    this.input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        replace.run();
-      } else if (event.key === "Escape") {
-        search.close();
-      }
-    });
+    bindFieldKeys(this.input, { enter: () => replace.run(), escape: () => search.close() });
   }
 }

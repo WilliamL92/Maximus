@@ -155,9 +155,10 @@ src/
 │                   clone, temporary files, safe rename, file identity),
 │                   workers/ (the worker pool, its index, search and
 │                   replace jobs and their engines), vscode/ (channel,
-│                   dialogs, settings, translator, page)
+│                   dialogs, settings, translator, page, Go to Line)
 ├─ composition/     The real adapters, a document's use cases, the provider
-├─ extension.ts     activate(): the custom editor and "Open With Maximus"
+├─ extension.ts     activate(): the custom editor, "Open With Maximus" and
+│                   Go to Line (Ctrl+G, ADR 0021)
 ├─ webview/         The webview's own hexagon (`webview` skill): domain/,
 │                   application/, adapters/, ui/ (+ ui/styles/), main.ts
 └─ test/            i18n/ (catalogue, key, hard-coded text and dash gates),

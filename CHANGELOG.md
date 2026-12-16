@@ -43,6 +43,10 @@ each GitHub Release carries the section of its version.
   files too.
 - **Keep the Maximus tab open** when you open another file from the
   Explorer: a huge file is no longer closed and indexed again.
+- **Fix Go to Line (`Ctrl+G`).** The line number you type reaches the
+  editor's own bar again, instead of a VS Code box that cannot go to a
+  line in this editor, and `Enter` no longer adds an empty line where you
+  land. It also works from the Explorer, and from the Command Palette.
 - **Show a progress bar while saving.** A save that takes a moment shows
   how far it got, then how far the file is read again when it has to be.
   Every progress bar now moves at each tenth of a percent and shows the

@@ -1,6 +1,6 @@
 import { GotoController } from "../application/GotoController";
 import { GotoView } from "../application/ports/GotoView";
-import { byId } from "./dom";
+import { bindFieldKeys, byId } from "./dom";
 
 export class GotoBar implements GotoView {
   private readonly bar = byId("gotoBar", HTMLElement);
@@ -25,6 +25,10 @@ export class GotoBar implements GotoView {
     return !this.bar.classList.contains("hidden");
   }
 
+  focus(): void {
+    this.input.focus();
+  }
+
   value(): string {
     return this.input.value;
   }
@@ -34,14 +38,7 @@ export class GotoBar implements GotoView {
   }
 
   bind(goto: GotoController): void {
-    this.input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        goto.apply();
-      } else if (event.key === "Escape") {
-        goto.close();
-      }
-    });
+    bindFieldKeys(this.input, { enter: () => goto.apply(), escape: () => goto.close() });
     this.input.addEventListener("input", () => goto.showHint());
     byId("closeGoto", HTMLButtonElement).addEventListener("click", () => goto.close());
   }

@@ -36,8 +36,28 @@
         "command": "maximus.openWith",
         "category": "Maximus",
         "title": "%command.openWith.title%"
+      },
+      {
+        "command": "maximus.goToLine",
+        "category": "Maximus",
+        "title": "%command.goToLine.title%"
       }
     ],
+    "keybindings": [
+      {
+        "command": "maximus.goToLine",
+        "key": "ctrl+g",
+        "when": "activeCustomEditorId == 'maximus.editor'"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "maximus.goToLine",
+          "when": "activeCustomEditorId == 'maximus.editor'"
+        }
+      ]
+    },
     "configuration": {
       "title": "Maximus",
       "properties": {

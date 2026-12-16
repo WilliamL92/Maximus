@@ -1,6 +1,7 @@
 {
   "description": "Open, browse, edit and search files of several hundred GB without saturating RAM or disk.",
   "command.openWith.title": "Open current file",
+  "command.goToLine.title": "Go to Line/Column…",
   "config.indexEveryNLines": "Number of lines between each sparse index entry.",
   "config.bufferLines": "Lines pre-loaded off-screen (top/bottom).",
   "config.autoOpenThresholdMB": "File size threshold (MB) above which Maximus is suggested.",

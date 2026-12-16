@@ -14,9 +14,12 @@ export class GotoController {
     private readonly caret: CaretController,
   ) {}
 
+  /** Opened by the page's own Ctrl+G and again by VS Code's, which every
+   *  key reaches too: the second time keeps what was typed meanwhile. */
   open(): void {
     const { state, text } = this.context;
     if (!state.indexReady) return;
+    if (this.view.isOpen()) return this.view.focus();
     const head = state.caret.head;
     const placeholder = formatText(text.gotoPlaceholder, state.lines.totalLines.toLocaleString());
     this.view.open(head ? String(head.line + 1) : "", placeholder);

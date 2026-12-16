@@ -1,7 +1,7 @@
 import { SearchQuery } from "../../protocol/WebviewRequest";
 import { SearchView } from "../application/ports/SearchView";
 import { SearchController } from "../application/SearchController";
-import { byId } from "./dom";
+import { bindFieldKeys, byId } from "./dom";
 import { MiniBar } from "./MiniBar";
 
 export class SearchBar implements SearchView {
@@ -52,14 +52,7 @@ export class SearchBar implements SearchView {
   }
 
   bind(search: SearchController): void {
-    this.input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        search.submit(event.shiftKey);
-      } else if (event.key === "Escape") {
-        search.close();
-      }
-    });
+    bindFieldKeys(this.input, { enter: (shift) => search.submit(shift), escape: () => search.close() });
     this.input.addEventListener("input", () => search.onQueryTyped());
     byId("nextHit", HTMLButtonElement).addEventListener("click", () => search.navigate("next"));
     byId("prevHit", HTMLButtonElement).addEventListener("click", () => search.navigate("prev"));
